@@ -105,3 +105,21 @@ Vent, type de revêtement ou gravel, alertes, ajustement automatique des pauses,
 2. Champ de données dans le simulateur Garmin (SDK sur Windows).
 3. Essais sur l'Edge Explore 2 : sortie courte, puis longue.
 4. Publication sur le Connect IQ Store.
+
+## 8. Calibrage du modèle (vérification du 14/12/2026)
+
+Quatre sorties réelles enregistrées avec un capteur de puissance ont été passées dans le planificateur.
+On lui donne l'objectif = le temps réel de roulage, puis on compare la puissance qu'il demande à la puissance mesurée.
+
+| Sortie | Distance | D+ | Vitesse | Puissance mesurée | Puissance du planificateur | Écart sur le temps prévu |
+|---|---|---|---|---|---|---|
+| Vallonnée | 69 km | 705 m | 26,3 km/h | 161 W | 155 W | −2 % |
+| Vallonnée | 68 km | 708 m | 22,7 km/h | 111 W | 120 W | +5 % |
+| Vallonnée | 71 km | 629 m | 23,5 km/h | 121 W | 118 W | −1 % |
+| Montagne | 168 km | 4935 m | 15,5 km/h | 122 W | 136 W | +10 % |
+
+- **Parcours vallonnés** : écart de puissance de 4 à 7 %, et de 5 % au plus sur le temps. Le réglage « mains sur les cocottes » (CdA 0,34) convient : le CdA équivalent mesuré va de 0,27 à 0,37.
+- **Montagne** : sur les montées seules, la puissance mesurée est 7 % *en dessous* du minimum physique nécessaire pour hisser la masse supposée.
+  L'écart vient donc de la mesure (capteur sur une seule manivelle, masse du vélo estimée), pas du modèle.
+- **Décision** : pas de facteur de correction général.
+- **Piste à étudier** : un réglage « correction du capteur (%) » dans l'app Garmin, pour les capteurs qui ne mesurent qu'une jambe.
