@@ -1,0 +1,107 @@
+# RandoPacer — Cahier des charges
+
+*Version 0.1 du 14/12/2026, à valider.*
+
+## 1. But
+
+Aider un cycliste sur route à **tenir un temps total fixé** sur un parcours donné, de 3 heures à plusieurs jours.
+L'app calcule une vitesse et un effort cibles pour chaque portion du parcours selon le relief, en comptant les pauses prévues (ravitos, sommeil).
+Pendant la course, elle indique en permanence l'avance ou le retard sur le plan.
+
+- Pour **tout le monde** : pas de réglage propre à un seul cycliste.
+- Langues : **français et anglais**. Unités : celles réglées sur le compteur (km ou miles).
+- Objectif : publication sur le **Connect IQ Store**.
+
+## 2. Architecture
+
+| Élément | Rôle | Technologie |
+|---|---|---|
+| **Planificateur** | Importer le GPX, saisir les réglages, calculer le plan, générer le code du plan | Page web statique (hébergée gratuitement sur GitHub Pages), utilisable sur PC et téléphone |
+| **Champ de données** | Afficher pendant la sortie l'écart au plan, les cibles et les pauses | Connect IQ (Monkey C), sur une page entière du compteur |
+
+**Envoi du plan au compteur :** le planificateur génère un **code compact**. On le colle dans les réglages de l'app, depuis l'app Garmin Connect sur le téléphone.
+
+## 3. Planificateur
+
+### 3.1 Ce qu'on saisit
+- **Parcours** : fichier GPX avec altitude. L'altitude est lissée pour retirer le bruit du GPS.
+- **Date et heure de départ** : servent à calculer les heures de nuit.
+- **Temps total visé**, pauses comprises.
+- **Pauses** : une liste de pauses, chacune avec un point kilométrique, une durée et un nom (ravito, sommeil…).
+- **Cycliste** : poids. La FTP est facultative ; elle sert seulement à vérifier si l'objectif est réaliste.
+- **Vélo** : poids du vélo avec les bagages.
+- **Position**, à choisir dans une liste. Les valeurs ci-dessous sont indicatives :
+  - mains en haut du cintre : 0,40
+  - mains sur les cocottes : 0,34
+  - mains en bas du cintre : 0,30
+  - prolongateurs : 0,26
+  - bagages : +0,03
+
+  Ces nombres mesurent la résistance de l'air (CdA, en m²). Un mode avancé permettra de saisir sa propre valeur.
+- **Stratégie d'effort** : on pousse un peu plus en montée, avec une limite réglable (par défaut +15 % maximum). On réduit l'effort en descente. La vitesse en descente est plafonnée (par défaut 60 km/h).
+- **Fatigue** : réglable et désactivable. L'effort baisse peu à peu au fil de la course (par défaut −10 % par 24 h).
+- **Nuit** : réglable et désactivable. On roule moins fort la nuit (par défaut −10 %) et le plafond en descente est plus bas. Le lever et le coucher du soleil sont calculés d'après la position et la date.
+
+### 3.2 Calcul
+1. **Découpage** du parcours en portions de pente à peu près régulière, d'environ 200 m à 1 km.
+2. **Modèle physique** : `P = [m·g·(Crr·cos θ + sin θ)·v + ½·ρ·CdA·v³] / η`
+   - `P` : puissance (W) ; `v` : vitesse (m/s) ; `m` : masse du cycliste et du vélo (kg) ; `g` : 9,81 m/s² ; `θ` : angle de la pente
+   - `Crr` : résistance au roulement, fixée à 0,0045 (route uniquement)
+   - `ρ` : densité de l'air, calculée selon l'altitude ; `CdA` : résistance de l'air (voir la position)
+   - `η` : rendement de la transmission, fixé à 0,975
+3. **Puissance de chaque portion** = puissance de base × facteur de pente × facteur de fatigue × facteur de nuit.
+4. On ajuste la **puissance de base** par essais successifs (recherche par dichotomie) jusqu'à ce que le temps de roulage soit égal au temps total visé moins les pauses.
+   Les facteurs de fatigue et de nuit dépendent de l'heure de passage, donc ce calcul est répété jusqu'à ce que le résultat ne bouge plus.
+
+### 3.3 Ce que le planificateur affiche
+- **Résumé** : puissance moyenne, % de FTP (si elle est renseignée), indication que l'objectif est réaliste ou non, et heure d'arrivée.
+- **Profil** du parcours avec les vitesses cibles et les pauses.
+- **Tableau des passages** : pour chaque point kilométrique, l'heure prévue, la vitesse cible et la puissance cible.
+- **Code du plan**, à copier.
+- Plus tard : une feuille de route à imprimer.
+
+## 4. Champ de données (Edge)
+
+### 4.1 Réglages de l'app
+- Code du plan
+- Mode de guidage : **puissance** ou **zones cardiaques**
+- FTP : lue dans le profil Garmin si le compteur le permet, sinon saisie dans les réglages (voir § 6)
+
+### 4.2 Où l'on en est sur le parcours
+- Position = longueur totale du parcours − **distance restante donnée par la navigation Garmin**. Cela corrige les écarts en cas de détour.
+- Si aucune navigation n'est en cours, on utilise la distance parcourue.
+- Le temps se compte à l'horloge réelle depuis le départ, parce que l'objectif est un temps total, pauses comprises.
+
+### 4.3 Écran (une seule page)
+| Ligne | Contenu |
+|---|---|
+| Écart | `+12:40 EN AVANCE`, en vert ; en rouge en cas de retard |
+| Cible de la portion | vitesse du plan à cet endroit |
+| Effort | puissance cible (W) et zone, **ou** zone cardiaque cible |
+| Moyenne requise | vitesse moyenne à tenir sur le reste du parcours (recalculée en direct) |
+| Arrivée estimée / objectif | heures d'arrivée |
+| Prochaine pause | km, distance restante jusqu'à elle, durée, heure d'arrivée prévue |
+| Marge sur les pauses | minutes d'avance qu'on peut ajouter aux pauses |
+| Reste | distance et dénivelé positif restants |
+
+### 4.4 Calculs pendant la course
+- **Écart** = temps prévu par le plan à la position actuelle − temps réellement écoulé.
+- **Moyenne requise** = distance restante ÷ (temps total restant − pauses restantes).
+- **Arrivée estimée** = maintenant + temps prévu par le plan pour le reste du parcours.
+- **Zone cardiaque cible** : obtenue en convertissant le % de FTP de la portion, avec les zones du profil Garmin. Par défaut : moins de 55 % → Z1, 56–75 % → Z2, 76–90 % → Z3, 91–105 % → Z4, plus de 105 % → Z5.
+  *Ce n'est qu'une approximation, et le cardio dérive au fil des longues épreuves.*
+- Les pauses ne sont pas ajustées automatiquement, et il n'y a pas d'alertes. C'est le cycliste qui décide.
+
+## 5. Hors de la première version
+Vent, type de revêtement ou gravel, alertes, ajustement automatique des pauses, téléchargement du plan par Internet.
+
+## 6. Points techniques à vérifier
+- **Lecture de la FTP** : la fonction `UserProfile.getFunctionalThresholdPower()` n'existe que depuis la version 5.2.2 de Connect IQ. L'Edge Explore 2 n'en est probablement pas là. Sur ce compteur, la FTP serait donc saisie dans les réglages, et lue automatiquement sur les Edge plus récents. **À confirmer dans le SDK.**
+- **Taille des réglages** : environ 8 Ko au total. Garmin Express limiterait chaque texte à 256 caractères, d'où la saisie par Garmin Connect mobile. Le code du plan doit donc être compact ; si besoin, on le découpera en plusieurs champs.
+- **Mémoire disponible** pour un champ de données sur l'Explore 2 : à vérifier dans le SDK. Elle fixe le nombre maximum de portions du plan.
+
+## 7. Étapes
+1. Planificateur web : calcul et affichage, testé avec de vrais GPX.
+2. Champ de données dans le simulateur Garmin (SDK sur Windows).
+3. Essais sur l'Edge Explore 2 : sortie courte, puis longue.
+4. Publication sur le Connect IQ Store.

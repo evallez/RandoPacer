@@ -1,0 +1,117 @@
+// Compact plan code pasted into the Connect IQ app settings.
+//
+// Format v1 (then standard base64):
+//   'R' 'P' version(=1)
+//   varint totalDistance (m)   varint targetTotal (s)   varint nSeg   varint nPause
+//   nSeg  × [varint length (m), varint movingTime (s), varint power (W), varint gain (m)]
+//   nPause× [varint deltaPos (m, from previous pause), varint duration (min), byte type]
+//   byte checksum = sum of all previous bytes mod 256
+// Lengths, times and gains are deltas of rounded cumulative values, so rounding never drifts.
+// Unsigned LEB128 varints: 7 bits per byte, high bit = "more bytes follow".
+
+export const PAUSE_TYPES = ['food', 'sleep', 'other'];
+const VERSION = 1;
+const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+function pushVarint(out, value) {
+  let v = Math.max(0, Math.round(value));
+  do {
+    let byte = v % 128;
+    v = Math.floor(v / 128);
+    if (v > 0) byte |= 0x80;
+    out.push(byte);
+  } while (v > 0);
+}
+
+export function toBase64(bytes) {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 3) {
+    const b0 = bytes[i], b1 = bytes[i + 1], b2 = bytes[i + 2];
+    s += B64[b0 >> 2];
+    s += B64[((b0 & 3) << 4) | ((b1 ?? 0) >> 4)];
+    s += b1 === undefined ? '=' : B64[((b1 & 15) << 2) | ((b2 ?? 0) >> 6)];
+    s += b2 === undefined ? '=' : B64[b2 & 63];
+  }
+  return s;
+}
+
+export function fromBase64(str) {
+  const clean = str.replace(/[^A-Za-z0-9+/]/g, '');
+  const out = [];
+  for (let i = 0; i < clean.length; i += 4) {
+    const c = [0, 1, 2, 3].map(k => (i + k < clean.length ? B64.indexOf(clean[i + k]) : -1));
+    out.push((c[0] << 2) | (c[1] >> 4));
+    if (c[2] >= 0) out.push(((c[1] & 15) << 4) | (c[2] >> 2));
+    if (c[3] >= 0) out.push(((c[2] & 3) << 6) | c[3]);
+  }
+  return out;
+}
+
+/**
+ * @param plan {totalDistance, targetTotal, segments: [{len, dt, power, gain}], pauses: [{pos, dur, type}]}
+ */
+export function encodePlan(plan) {
+  const out = [0x52, 0x50, VERSION];
+  pushVarint(out, plan.totalDistance);
+  pushVarint(out, plan.targetTotal);
+  pushVarint(out, plan.segments.length);
+  pushVarint(out, plan.pauses.length);
+  let cumLen = 0, cumT = 0, cumGain = 0;
+  let rLen = 0, rT = 0, rGain = 0;
+  for (const s of plan.segments) {
+    cumLen += s.len; cumT += s.dt; cumGain += s.gain;
+    const nLen = Math.round(cumLen), nT = Math.round(cumT), nGain = Math.round(cumGain);
+    pushVarint(out, nLen - rLen);
+    pushVarint(out, nT - rT);
+    pushVarint(out, s.power);
+    pushVarint(out, nGain - rGain);
+    rLen = nLen; rT = nT; rGain = nGain;
+  }
+  let prev = 0;
+  for (const p of plan.pauses) {
+    const pos = Math.round(p.pos);
+    pushVarint(out, pos - prev);
+    pushVarint(out, p.dur / 60);
+    out.push(Math.max(0, PAUSE_TYPES.indexOf(p.type)));
+    prev = pos;
+  }
+  out.push(out.reduce((a, b) => (a + b) % 256, 0));
+  return toBase64(out);
+}
+
+/** Reference decoder (mirrors what the Garmin data field does). Throws on a damaged code. */
+export function decodePlan(code) {
+  const bytes = fromBase64(code);
+  if (bytes.length < 4) throw new Error('badCode');
+  const sum = bytes.slice(0, -1).reduce((a, b) => (a + b) % 256, 0);
+  if (sum !== bytes[bytes.length - 1]) throw new Error('badChecksum');
+  if (bytes[0] !== 0x52 || bytes[1] !== 0x50) throw new Error('badCode');
+  if (bytes[2] !== VERSION) throw new Error('badVersion');
+  let i = 3;
+  const read = () => {
+    let v = 0, mul = 1, byte;
+    do {
+      if (i >= bytes.length - 1) throw new Error('badCode');
+      byte = bytes[i++];
+      v += (byte & 0x7f) * mul;
+      mul *= 128;
+    } while (byte & 0x80);
+    return v;
+  };
+  const totalDistance = read();
+  const targetTotal = read();
+  const nSeg = read();
+  const nPause = read();
+  const segments = [];
+  for (let k = 0; k < nSeg; k++) segments.push({ len: read(), dt: read(), power: read(), gain: read() });
+  const pauses = [];
+  let pos = 0;
+  for (let k = 0; k < nPause; k++) {
+    pos += read();
+    const dur = read() * 60;
+    const type = PAUSE_TYPES[bytes[i++]] ?? 'other';
+    pauses.push({ pos, dur, type });
+  }
+  if (i !== bytes.length - 1) throw new Error('badCode');
+  return { totalDistance, targetTotal, segments, pauses };
+}

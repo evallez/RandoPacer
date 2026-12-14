@@ -1,2 +1,27 @@
 # RandoPacer
-RandoPacer app for Garmin Edge
+
+Pacing vélo pour Garmin Edge : finir à l'heure sur un parcours, pauses comprises.
+*Cycling pacing for Garmin Edge: finish on time, stops included.*
+
+- **Planificateur web** (`docs/`) : importe un GPX, calcule la vitesse et la puissance cibles portion par portion
+  à partir d'un modèle physique, en tenant compte des pauses (ravitos, sommeil), de la nuit et de la fatigue.
+  Génère un code de plan à coller dans les réglages de l'app Garmin.
+- **Champ de données Connect IQ** (à venir) : affiche pendant la sortie l'avance ou le retard sur le plan,
+  la vitesse moyenne requise, l'heure d'arrivée estimée et la prochaine pause.
+
+Le cahier des charges est dans [CAHIER_DES_CHARGES.md](CAHIER_DES_CHARGES.md).
+
+## Utiliser le planificateur en local
+
+Le planificateur est une page statique, sans dépendance :
+
+```bash
+cd docs && python3 -m http.server 8000
+# puis ouvrir http://localhost:8000
+```
+
+## Tests
+
+```bash
+npm test   # Node 18+
+```

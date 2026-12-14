@@ -1,0 +1,8 @@
+node_modules/
+*.prg
+*.iq
+bin/
+.DS_Store
+developer_key*
+*.der
+*.pem
