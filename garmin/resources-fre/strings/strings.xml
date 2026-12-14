@@ -1,0 +1,34 @@
+<strings>
+    <string id="AppName">RandoPacer</string>
+
+    <string id="PlanCodeTitle">Code du plan</string>
+    <string id="PlanCodePrompt">Collez le code du planificateur RandoPacer</string>
+    <string id="GuidanceTitle">Guidage de l'effort</string>
+    <string id="GuidancePower">Puissance</string>
+    <string id="GuidanceHr">Zones cardiaques</string>
+    <string id="FtpTitle">FTP (W)</string>
+    <string id="FtpPrompt">Nécessaire pour les zones. 0 = non renseignée</string>
+
+    <string id="NoPlan">Aucun plan : collez le code du planificateur dans les réglages de l'app (Garmin Connect)</string>
+    <string id="BadPlan">Code du plan invalide : recopiez-le depuis le planificateur</string>
+    <string id="Ready">Plan chargé</string>
+    <string id="Ahead">AVANCE</string>
+    <string id="Behind">RETARD</string>
+    <string id="OnTime">À L'HEURE</string>
+    <string id="Target">Cible</string>
+    <string id="Effort">Effort</string>
+    <string id="Required">Moy. requise</string>
+    <string id="Finish">Arrivée est./obj.</string>
+    <string id="NextStop">Prochaine pause</string>
+    <string id="Remaining">Reste</string>
+    <string id="Food">Ravito</string>
+    <string id="Sleep">Sommeil</string>
+    <string id="Other">Pause</string>
+    <string id="StopNow">Pause : repartir avant</string>
+    <string id="LeaveNow">Repartir !</string>
+    <string id="In">dans</string>
+    <string id="Finished">Arrivé</string>
+    <string id="NoFtp">FTP ?</string>
+    <string id="Stops">pauses</string>
+    <string id="NoStop">aucune</string>
+</strings>

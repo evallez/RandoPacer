@@ -148,3 +148,12 @@ test('power meter correction: shown in meter units, carried in the code', () => 
   const neg = buildPlan(prof, { ...s, sensorCorr: -0.05 });
   assert.equal(decodePlan(neg.code).sensorCorr, -0.05);
 });
+
+test('golden code used by the Garmin data field tests (garmin/source/Tests.mc)', () => {
+  const plan = {
+    totalDistance: 10000, targetTotal: 2400, sensorCorr: 0.1,
+    segments: [{ len: 4000, dt: 600, power: 200, gain: 40 }, { len: 6000, dt: 1200, power: 150, gain: 0 }],
+    pauses: [{ pos: 4000, dur: 600, type: 'food' }],
+  };
+  assert.equal(encodePlan(plan), 'UlABkE7gEgIBzAigH9gEyAEo8C6wCZYBAKAfCgAN');
+});

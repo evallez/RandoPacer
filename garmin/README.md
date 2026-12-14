@@ -1,0 +1,51 @@
+# RandoPacer : champ de données Garmin (Connect IQ)
+
+Le champ occupe une page entière du compteur. Il affiche :
+- l'avance ou le retard sur le plan (en vert ou en rouge) ;
+- la vitesse et l'effort cibles de la portion en cours, avec ta valeur actuelle entre parenthèses ;
+- la moyenne à tenir pour finir à l'heure ;
+- l'heure d'arrivée estimée et l'heure visée ;
+- la prochaine pause ;
+- la distance et le dénivelé restants.
+
+À l'arrêt pendant une pause, il indique l'heure à laquelle repartir pour rester dans le plan.
+Si on le met dans une petite case, il n'affiche que l'écart et la moyenne requise.
+
+Appareil visé pour l'instant : **Edge Explore 2** (`edgeexplore2`). D'autres Edge suivront.
+
+## Prérequis (Windows)
+Visual Studio Code, l'extension **Monkey C** (Garmin), le **Connect IQ SDK Manager** avec le kit installé et l'appareil
+« Edge Explore 2 » téléchargé, et une clé de développeur (`Monkey C: Generate a Developer Key`).
+
+## Ouvrir le projet
+Dans VS Code : **File → Open Folder…** et choisis le dossier `garmin` du dépôt.
+
+## Lancer les tests
+`Ctrl+Maj+P` puis **Monkey C: Run Tests**, appareil **Edge Explore 2**. Les trois tests (lecture du code du plan, codes abîmés,
+calcul de l'avance) doivent passer.
+
+## Essayer dans le simulateur
+1. `Ctrl+Maj+P` puis **Monkey C: Run**, appareil **Edge Explore 2**. Le simulateur s'ouvre et affiche « Aucun plan ».
+2. Dans le simulateur : **File → Edit Persistent Storage → Edit Application.Properties data**, colle le code du plan
+   (copié depuis le planificateur) dans `planCode`, renseigne `ftp`, puis valide.
+3. Pour simuler une sortie : **Simulation → Activity Data**, puis **Start**. Pour rejouer une vraie sortie :
+   **Simulation → FIT Data → Simulate Data** avec un fichier `.fit`.
+
+## Installer sur l'Edge Explore 2 (essais)
+1. Colle le code du plan comme valeur par défaut de `planCode` dans `resources/settings/properties.xml`
+   (entre `<property id="planCode" type="string">` et `</property>`), et ta FTP dans `ftp`.
+   Une app installée à la main ne reçoit pas les réglages de Garmin Connect : cette étape ne sert que pour les essais.
+2. `Ctrl+Maj+P` puis **Monkey C: Build for Device**, appareil **Edge Explore 2**. Le fichier `.prg` est créé dans `bin`.
+3. Branche l'Edge en USB et copie le `.prg` dans le dossier `GARMIN\APPS` du compteur. Débranche-le.
+4. Sur l'Edge : **Menu → Profils d'activité → (ton profil) → Écrans de données**. Ajoute un écran à **1 champ**,
+   puis choisis **Connect IQ → RandoPacer**.
+5. Charge aussi le parcours (le même GPX) dans l'Edge et suis-le : le champ se recale alors sur la distance restante
+   du parcours.
+
+Pendant une sortie longue, **ne termine pas l'activité pendant une pause ou une nuit : mets-la seulement en pause.**
+Le champ compte le temps depuis le départ de l'activité.
+
+## Utilisation normale
+Une fois l'app publiée sur le Connect IQ Store (en bêta privée d'abord), le code du plan se colle dans les réglages
+de l'app depuis **Garmin Connect** sur le téléphone : Appareils → Edge Explore 2 → Activités et applications →
+RandoPacer → Réglages.

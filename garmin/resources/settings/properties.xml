@@ -1,0 +1,5 @@
+<properties>
+    <property id="planCode" type="string"></property>
+    <property id="guidance" type="number">0</property>
+    <property id="ftp" type="number">0</property>
+</properties>

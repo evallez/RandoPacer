@@ -1,0 +1,14 @@
+<settings>
+    <setting propertyKey="@Properties.planCode" title="@Strings.PlanCodeTitle" prompt="@Strings.PlanCodePrompt">
+        <settingConfig type="alphaNumeric" maxLength="8000" />
+    </setting>
+    <setting propertyKey="@Properties.guidance" title="@Strings.GuidanceTitle">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.GuidancePower</listEntry>
+            <listEntry value="1">@Strings.GuidanceHr</listEntry>
+        </settingConfig>
+    </setting>
+    <setting propertyKey="@Properties.ftp" title="@Strings.FtpTitle" prompt="@Strings.FtpPrompt">
+        <settingConfig type="numeric" min="0" max="999" />
+    </setting>
+</settings>

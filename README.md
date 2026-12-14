@@ -6,8 +6,10 @@ Pacing vélo pour Garmin Edge : finir à l'heure sur un parcours, pauses compris
 - **Planificateur web** (`docs/`) : importe un GPX, calcule la vitesse et la puissance cibles portion par portion
   à partir d'un modèle physique, en tenant compte des pauses (ravitos, sommeil), de la nuit et de la fatigue.
   Génère un code de plan à coller dans les réglages de l'app Garmin.
-- **Champ de données Connect IQ** (à venir) : affiche pendant la sortie l'avance ou le retard sur le plan,
-  la vitesse moyenne requise, l'heure d'arrivée estimée et la prochaine pause.
+- **Champ de données Connect IQ** (`garmin/`, en test) : affiche pendant la sortie l'avance ou le retard sur le plan,
+  la vitesse moyenne requise, l'heure d'arrivée estimée et la prochaine pause. Voir [garmin/README.md](garmin/README.md).
+
+Le planificateur est en ligne : https://evallez.github.io/RandoPacer/
 
 Le cahier des charges est dans [CAHIER_DES_CHARGES.md](CAHIER_DES_CHARGES.md).
 

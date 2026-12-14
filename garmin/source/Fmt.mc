@@ -1,0 +1,73 @@
+import Toybox.Lang;
+import Toybox.System;
+import Toybox.Time;
+import Toybox.Time.Gregorian;
+
+// Text formatting, following the device's unit and clock settings.
+module Fmt {
+
+    function statute() as Boolean {
+        return System.getDeviceSettings().distanceUnits == System.UNIT_STATUTE;
+    }
+
+    // 38200 m → "38 km" ; 4300 m → "4.3 km" (or miles)
+    function dist(m as Float) as String {
+        var stat = statute();
+        var v = stat ? m / 1609.344 : m / 1000.0;
+        var unit = stat ? " mi" : " km";
+        if (v < 0) {
+            v = 0.0;
+        }
+        return (v < 10 ? v.format("%.1f") : v.format("%.0f")) + unit;
+    }
+
+    // m/s → "27.4 km/h" (or mph)
+    function speed(ms as Float) as String {
+        var stat = statute();
+        var v = stat ? ms * 2.236936 : ms * 3.6;
+        return v.format("%.1f") + (stat ? " mph" : " km/h");
+    }
+
+    // metres → "6200 m" (or feet)
+    function elev(m as Float) as String {
+        var stat = System.getDeviceSettings().elevationUnits == System.UNIT_STATUTE;
+        var v = stat ? m * 3.28084 : m;
+        if (v < 0) {
+            v = 0.0;
+        }
+        return v.format("%.0f") + (stat ? " ft" : " m");
+    }
+
+    // Seconds ahead/behind → "+12 min", "-1 h 05"
+    function delta(sec as Float) as String {
+        var sign = sec < 0 ? "-" : "+";
+        var total = (sec < 0 ? -sec : sec).toNumber() / 60;
+        if (total < 60) {
+            return sign + total + " min";
+        }
+        return sign + (total / 60) + " h " + (total % 60).format("%02d");
+    }
+
+    // Seconds → "25 min", "6 h 00"
+    function duration(sec as Number) as String {
+        var total = sec / 60;
+        if (total < 60) {
+            return total.toString() + " min";
+        }
+        return (total / 60).toString() + " h " + (total % 60).format("%02d");
+    }
+
+    // Moment → "18:42" (or "6:42p"), with the weekday when asked: "Sat 18:42"
+    function clock(moment as Time.Moment, withDay as Boolean) as String {
+        var info = Gregorian.info(moment, Time.FORMAT_MEDIUM);
+        var hour = info.hour as Number;
+        var text;
+        if (System.getDeviceSettings().is24Hour) {
+            text = hour.format("%02d") + ":" + (info.min as Number).format("%02d");
+        } else {
+            var h12 = hour % 12 == 0 ? 12 : hour % 12;
+            text = h12.toString() + ":" + (info.min as Number).format("%02d") + (hour < 12 ? "a" : "p");
+        }
+        return withDay ? (info.day_of_week as String) + " " + text : text;
+    }
+}
