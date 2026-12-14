@@ -89,8 +89,10 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
 .pause-table td { padding: 3px 2px; white-space: nowrap; }
 .pause-table input, .pause-table select { padding: 5px 6px; font-size: 14px; }
 .w-km { width: 64px; }
-.w-h { width: 44px; }
-.w-m { width: 44px; }
+.w-h { width: 48px; }
+.w-m { width: 48px; }
+.pause-table input[type=number], .inline input[type=number] { -moz-appearance: textfield; appearance: textfield; }
+.pause-table input[type=number]::-webkit-inner-spin-button, .pause-table input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .w-name { width: 100%; min-width: 60px; }
 
 .error { color: var(--bad); font-weight: 600; margin: 0 0 16px; }
