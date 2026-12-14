@@ -25,7 +25,9 @@ Dans VS Code : **File → Open Folder…** et choisis le dossier `garmin` du dé
 calcul de l'avance) doivent passer.
 
 ## Essayer dans le simulateur
-1. `Ctrl+Maj+P` puis **Monkey C: Run**, appareil **Edge Explore 2**. Le simulateur s'ouvre et affiche « Aucun plan ».
+1. Ouvre un fichier `.mc` du dossier `source`, puis **Run → Run Without Debugging** (`Ctrl+F5`), appareil
+   **Edge Explore 2**. Le simulateur s'ouvre et affiche « No plan » (« Aucun plan » si le simulateur est réglé en
+   français : **Settings → Language**).
 2. Dans le simulateur : **File → Edit Persistent Storage → Edit Application.Properties data**, colle le code du plan
    (copié depuis le planificateur) dans `planCode`, renseigne `ftp`, puis valide.
 3. Pour simuler une sortie : **Simulation → Activity Data**, puis **Start**. Pour rejouer une vraie sortie :
