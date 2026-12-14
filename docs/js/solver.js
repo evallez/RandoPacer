@@ -7,6 +7,7 @@ export const DEFAULTS = {
   riderKg: 75,
   bikeKg: 9,
   ftp: null,          // optional, only used for the feasibility verdict
+  sensorCorr: 0,      // power meter correction: +0.10 = the meter reads 10 % low (e.g. one-sided meter)
   cda: 0.34,          // hoods
   climbBoost: 0.15,   // +15 % power at 6 % and steeper
   vmaxKmh: 60,
@@ -130,7 +131,8 @@ export function solvePlan(segments, pauses, p, targetSec, startMs) {
     tooEasy: hi === LO,
   };
   if (p.ftp > 0) {
-    res.intensity = np / p.ftp;
+    // The FTP comes from the rider's own meter, so compare in meter units.
+    res.intensity = np / (1 + (p.sensorCorr || 0)) / p.ftp;
     res.sustainable = sustainableIF(res.movingHours);
     const ratio = res.intensity / res.sustainable;
     res.verdict = ratio <= 0.9 ? 'realistic' : ratio <= 1.0 ? 'ambitious' : 'unrealistic';

@@ -133,3 +133,18 @@ test('passage table: a stop on a km mark keeps arrival before departure', () => 
   }
   assert.ok(!plan.passages.some(r => r.kind === 'mark' && Math.abs(r.pos - 200000) < 1000));
 });
+
+test('power meter correction: shown in meter units, carried in the code', () => {
+  const prof = buildProfile(parseGPX(makeGPX({ km: 100, eleFn: hilly })).points);
+  const s = baseSettings({ targetSec: 4 * 3600, pauses: [] });
+  const ref = buildPlan(prof, s);
+  const corr = buildPlan(prof, { ...s, sensorCorr: 0.10 });
+  // Same physics, same times; only the meter-unit view and the verdict change.
+  assert.ok(Math.abs(corr.avgPower - ref.avgPower) < 1e-9);
+  assert.ok(Math.abs(corr.meterFactor - 1 / 1.1) < 1e-12);
+  assert.ok(Math.abs(corr.intensity - ref.intensity / 1.1) < 1e-9);
+  assert.equal(decodePlan(corr.code).sensorCorr, 0.1);
+  assert.equal(decodePlan(ref.code).sensorCorr, 0);
+  const neg = buildPlan(prof, { ...s, sensorCorr: -0.05 });
+  assert.equal(decodePlan(neg.code).sensorCorr, -0.05);
+});

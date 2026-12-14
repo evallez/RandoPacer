@@ -31,6 +31,7 @@ const FIELDS = {
   riderKg: { def: DEFAULTS.riderKg, type: 'num' },
   bikeKg: { def: DEFAULTS.bikeKg, type: 'num' },
   ftp: { def: '', type: 'numOrEmpty' },
+  sensorCorr: { def: 0, type: 'num' },
   position: { def: 'hoods', type: 'text' },
   bags: { def: false, type: 'bool' },
   cdaCustom: { def: 0.32, type: 'num' },
@@ -77,6 +78,7 @@ function toPlanSettings(v) {
     riderKg: Math.max(30, v.riderKg),
     bikeKg: Math.max(3, v.bikeKg),
     ftp: v.ftp > 0 ? v.ftp : null,
+    sensorCorr: Math.max(-20, Math.min(30, v.sensorCorr)) / 100,
     cda: Math.max(0.15, Math.min(0.8, cda)),
     climbBoost: Math.max(0, v.climbBoost) / 100,
     vmaxKmh: Math.max(15, v.vmax),
@@ -245,7 +247,8 @@ function renderResults(data, keepEmptyHidden = false) {
       F.duration(plan.sim.total)),
     tile(t('moving'), F.duration(plan.sim.moving), `${t('pauseTime')} ${F.duration(plan.pauseTotal)}`),
     tile(t('avgSpeed'), `${F.num(course.profile.total / plan.sim.moving * 3.6, 1)} km/h`),
-    tile(t('avgPower'), `${F.num(plan.avgPower)} W`, t('np', { np: `${F.num(plan.np)} W` })),
+    tile(t('avgPower'), `${F.num(plan.avgPower * plan.meterFactor)} W`,
+      t('np', { np: `${F.num(plan.np * plan.meterFactor)} W` }) + (s.sensorCorr ? ` · ${t('meterUnits')}` : '')),
   );
   if (plan.verdict) {
     tiles.append(tile(t('intensity'), t(plan.verdict),
@@ -257,7 +260,7 @@ function renderResults(data, keepEmptyHidden = false) {
 
   renderCharts($('charts'), {
     profile: course.profile, segments: plan.segments, rows: plan.sim.rows,
-    pauses: plan.pauses, nightRanges: plan.nightRanges, startMs: s.startMs,
+    pauses: plan.pauses, nightRanges: plan.nightRanges, startMs: s.startMs, meterFactor: plan.meterFactor,
   });
   renderTable(plan, s, multiDay);
 
@@ -285,7 +288,7 @@ function renderTable(plan, s, multiDay) {
       F.elapsed(r.t),
       F.meters(r.gain),
       r.speed != null ? `${F.num(r.speed, 1)} km/h` : '',
-      r.power != null ? `${F.num(r.power)} W` : '',
+      r.power != null ? `${F.num(r.power * plan.meterFactor)} W` : '',
     ];
     for (const c of cells) {
       const td = document.createElement('td');

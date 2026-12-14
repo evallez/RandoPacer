@@ -3,6 +3,8 @@
 // Format v1 (then standard base64):
 //   'R' 'P' version(=1)
 //   varint totalDistance (m)   varint targetTotal (s)   varint nSeg   varint nPause
+//   varint sensorCorr (per mille + 1000; 1100 = the meter reads 10 % low)
+//   Powers below are model watts; the data field divides them by (1 + sensorCorr) for display.
 //   nSeg  × [varint length (m), varint movingTime (s), varint power (W), varint gain (m)]
 //   nPause× [varint deltaPos (m, from previous pause), varint duration (min), byte type]
 //   byte checksum = sum of all previous bytes mod 256
@@ -56,6 +58,7 @@ export function encodePlan(plan) {
   pushVarint(out, plan.targetTotal);
   pushVarint(out, plan.segments.length);
   pushVarint(out, plan.pauses.length);
+  pushVarint(out, Math.round((plan.sensorCorr || 0) * 1000) + 1000);
   let cumLen = 0, cumT = 0, cumGain = 0;
   let rLen = 0, rT = 0, rGain = 0;
   for (const s of plan.segments) {
@@ -102,6 +105,7 @@ export function decodePlan(code) {
   const targetTotal = read();
   const nSeg = read();
   const nPause = read();
+  const sensorCorr = (read() - 1000) / 1000;
   const segments = [];
   for (let k = 0; k < nSeg; k++) segments.push({ len: read(), dt: read(), power: read(), gain: read() });
   const pauses = [];
@@ -113,5 +117,5 @@ export function decodePlan(code) {
     pauses.push({ pos, dur, type });
   }
   if (i !== bytes.length - 1) throw new Error('badCode');
-  return { totalDistance, targetTotal, segments, pauses };
+  return { totalDistance, targetTotal, sensorCorr, segments, pauses };
 }

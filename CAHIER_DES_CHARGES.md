@@ -29,6 +29,8 @@ Pendant la course, elle indique en permanence l'avance ou le retard sur le plan.
 - **Temps total visé**, pauses comprises.
 - **Pauses** : une liste de pauses, chacune avec un point kilométrique, une durée et un nom (ravito, sommeil…).
 - **Cycliste** : poids. La FTP est facultative ; elle sert seulement à vérifier si l'objectif est réaliste.
+- **Correction du capteur de puissance (%)** : par défaut 0. Pour un capteur qui ne mesure qu'une jambe et lit trop bas, on indique de combien (par exemple +10 %).
+  Le modèle physique reste en watts réels. Les puissances cibles sont affichées dans les unités du capteur, comme la FTP du cycliste. La correction est transmise au compteur dans le code du plan.
 - **Vélo** : poids du vélo avec les bagages.
 - **Position**, à choisir dans une liste. Les valeurs ci-dessous sont indicatives :
   - mains en haut du cintre : 0,40
@@ -122,4 +124,4 @@ On lui donne l'objectif = le temps réel de roulage, puis on compare la puissanc
 - **Montagne** : sur les montées seules, la puissance mesurée est 7 % *en dessous* du minimum physique nécessaire pour hisser la masse supposée.
   L'écart vient donc de la mesure (capteur sur une seule manivelle, masse du vélo estimée), pas du modèle.
 - **Décision** : pas de facteur de correction général.
-- **Piste à étudier** : un réglage « correction du capteur (%) » dans l'app Garmin, pour les capteurs qui ne mesurent qu'une jambe.
+- **Ajouté** : un réglage « correction du capteur (%) » (§ 3.1). Sur cette sortie en montagne, avec un vélo de 10 kg plus environ 1,5 kg de bidons et d'outils, le capteur (une seule jambe) lirait environ 10 % trop bas.

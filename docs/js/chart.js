@@ -148,7 +148,7 @@ export function renderCharts(container, d) {
     const tSec = r.t0 + r.dt * Math.min(1, Math.max(0, (pos - g.start) / g.len));
     const rowsData = [
       [t('tipSpeed'), `${F.num(r.v * 3.6, 1)} km/h`],
-      [t('tipPower'), `${F.num(r.power)} W`],
+      [t('tipPower'), `${F.num(r.power * (d.meterFactor ?? 1))} W`],
       [t('tipEle'), F.meters(ele[i])],
       [t('tipGrade'), F.pct(g.grade, 1)],
       [t('tipTime'), `${F.clock(d.startMs + tSec * 1000)} (${F.elapsed(tSec)})`],

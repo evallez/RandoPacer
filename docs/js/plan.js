@@ -30,6 +30,7 @@ export function buildPlan(profile, s) {
   const plan = {
     totalDistance: profile.total,
     targetTotal: s.targetSec,
+    sensorCorr: s.sensorCorr || 0,
     segments: segments.map((g, k) => ({ len: g.len, dt: rows[k].dt, power: rows[k].power, gain: g.gain })),
     pauses: pauses.map(p => ({ pos: p.pos, dur: p.dur, type: p.type })),
   };
@@ -41,6 +42,8 @@ export function buildPlan(profile, s) {
     pauses,
     code,
     codeTooLong: code.length > CODE_WARN_CHARS,
+    // Multiply model watts by this to get what the rider's power meter will show.
+    meterFactor: 1 / (1 + (s.sensorCorr || 0)),
     arrivalMs: s.startMs + res.sim.total * 1000,
     passages: passageTable(profile, segments, rows, pauses),
     nightRanges: nightRanges(segments, rows),
