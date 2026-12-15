@@ -299,11 +299,11 @@ class RandoPacerView extends WatchUi.DataField {
         }
         // Centred in the space under the label; small pieces sit on the big pieces' baseline.
         var top = y + (maxH - dc.getFontHeight(big)) / 2;
-        var baseline = top + dc.getFontAscent(big);
+        var baseline = top + Graphics.getFontAscent(big);
         for (var i = 0; i < row.texts.size(); i++) {
             var font = row.bigs[i] ? big : small;
             dc.setColor(row.colors[i], Graphics.COLOR_TRANSPARENT);
-            dc.drawText(x, baseline - dc.getFontAscent(font), font, row.texts[i], Graphics.TEXT_JUSTIFY_LEFT);
+            dc.drawText(x, baseline - Graphics.getFontAscent(font), font, row.texts[i], Graphics.TEXT_JUSTIFY_LEFT);
             x += dc.getTextWidthInPixels(row.texts[i], font);
         }
     }
