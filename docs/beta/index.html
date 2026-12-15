@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RandoPacer</title>
+  <meta name="description" content="RandoPacer: plan your cycling pace to finish on time, stops included.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div>
+      <h1>RandoPacer</h1>
+      <p class="tagline" data-i18n="tagline"></p>
+    </div>
+    <button type="button" id="langBtn" class="lang-btn">EN</button>
+  </header>
+
+  <main class="layout">
+    <form id="settings" class="panel" onsubmit="return false">
+      <fieldset>
+        <legend data-i18n="sCourse"></legend>
+        <label class="file-pick">
+          <input type="file" id="gpx" accept=".gpx,application/gpx+xml,application/xml,text/xml">
+          <span class="btn" data-i18n="gpxPick"></span>
+        </label>
+        <p class="hint" data-i18n="gpxHint"></p>
+        <p id="courseInfo" class="course-info" hidden></p>
+      </fieldset>
+
+      <fieldset>
+        <legend data-i18n="sGoal"></legend>
+        <label class="field"><span data-i18n="start"></span>
+          <input type="datetime-local" id="start">
+        </label>
+        <div class="field">
+          <span data-i18n="target"></span>
+          <div class="inline">
+            <input type="number" id="targetH" min="0" step="1" inputmode="numeric" aria-label="h"> <span data-i18n="hours"></span>
+            <input type="number" id="targetM" min="0" max="59" step="1" inputmode="numeric" aria-label="min"> <span data-i18n="minutes"></span>
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend data-i18n="sPauses"></legend>
+        <p class="hint" data-i18n="pausesHint"></p>
+        <div class="table-scroll"><table id="pauseTable" class="pause-table" hidden>
+          <thead><tr>
+            <th data-i18n="pauseKm"></th><th data-i18n="pauseDur"></th><th data-i18n="pauseType"></th><th data-i18n="pauseName"></th><th></th>
+          </tr></thead>
+          <tbody id="pauseRows"></tbody>
+        </table></div>
+        <button type="button" id="addPause" class="btn btn-secondary" data-i18n="addPause"></button>
+      </fieldset>
+
+      <fieldset>
+        <legend data-i18n="sCutoffs"></legend>
+        <label class="field"><span data-i18n="cutMode"></span>
+          <select id="cutMode">
+            <option value="none" data-i18n="cutNone"></option>
+            <option value="acp" data-i18n="cutAcp"></option>
+            <option value="custom" data-i18n="cutCustom"></option>
+          </select>
+        </label>
+        <div id="cutFields" hidden>
+          <label class="field" id="acpDistField"><span data-i18n="acpDist"></span>
+            <select id="acpDist">
+              <option value="200">200 km</option>
+              <option value="300">300 km</option>
+              <option value="400">400 km</option>
+              <option value="600">600 km</option>
+              <option value="1000">1000 km</option>
+              <option value="1200" data-i18n="acp1200"></option>
+            </select>
+          </label>
+          <label class="field" id="cutInputField"><span data-i18n="cutInput"></span>
+            <select id="cutInput">
+              <option value="clock" data-i18n="cutClock"></option>
+              <option value="elapsed" data-i18n="cutElapsed"></option>
+            </select>
+          </label>
+          <p id="cutHint" class="hint"></p>
+          <div id="cutRows" class="cut-list"></div>
+          <div id="acpFinish" class="cut-finish" hidden>
+            <div id="acpFinishText" class="hint"></div>
+            <div id="acpFinishStatus" class="cut-status"></div>
+          </div>
+          <button type="button" id="addCut" class="btn btn-secondary" data-i18n="addCut"></button>
+          <p class="hint" data-i18n="marginHint"></p>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend data-i18n="sRider"></legend>
+        <div class="grid2">
+          <label class="field"><span data-i18n="riderKg"></span><input type="number" id="riderKg" min="30" max="200" step="0.5" inputmode="decimal"></label>
+          <label class="field"><span data-i18n="bikeKg"></span><input type="number" id="bikeKg" min="3" max="80" step="0.5" inputmode="decimal"></label>
+        </div>
+        <label class="field"><span data-i18n="ftp"></span><input type="number" id="ftp" min="50" max="600" step="1" inputmode="numeric"></label>
+        <p class="hint" data-i18n="ftpHint"></p>
+        <label class="field"><span data-i18n="sensorCorr"></span><input type="number" id="sensorCorr" min="-20" max="30" step="1" inputmode="numeric"></label>
+        <p class="hint" data-i18n="sensorCorrHint"></p>
+        <label class="field"><span data-i18n="position"></span>
+          <select id="position">
+            <option value="tops" data-i18n="posTops"></option>
+            <option value="hoods" data-i18n="posHoods"></option>
+            <option value="drops" data-i18n="posDrops"></option>
+            <option value="aero" data-i18n="posAero"></option>
+            <option value="custom" data-i18n="posCustom"></option>
+          </select>
+        </label>
+        <label class="field" id="customCda" hidden><span data-i18n="cda"></span><input type="number" id="cdaCustom" min="0.15" max="0.8" step="0.01" inputmode="decimal"></label>
+        <label class="check"><input type="checkbox" id="bags"> <span data-i18n="bags"></span></label>
+      </fieldset>
+
+      <fieldset>
+        <legend data-i18n="sStrategy"></legend>
+        <div class="grid2">
+          <label class="field"><span data-i18n="climbBoost"></span><input type="number" id="climbBoost" min="0" max="50" step="1" inputmode="numeric"></label>
+          <label class="field"><span data-i18n="vmax"></span><input type="number" id="vmax" min="15" max="100" step="1" inputmode="numeric"></label>
+        </div>
+        <label class="check"><input type="checkbox" id="fatigueOn"> <span data-i18n="fatigue"></span></label>
+        <div id="fatigueFields" class="sub">
+          <label class="field"><span data-i18n="fatiguePer24h"></span><input type="number" id="fatiguePer24h" min="0" max="50" step="1" inputmode="numeric"></label>
+        </div>
+        <label class="check"><input type="checkbox" id="nightOn"> <span data-i18n="night"></span></label>
+        <div id="nightFields" class="sub grid2">
+          <label class="field"><span data-i18n="nightReduction"></span><input type="number" id="nightReduction" min="0" max="90" step="1" inputmode="numeric"></label>
+          <label class="field"><span data-i18n="vmaxNight"></span><input type="number" id="vmaxNight" min="15" max="100" step="1" inputmode="numeric"></label>
+        </div>
+      </fieldset>
+    </form>
+
+    <section class="out" aria-live="polite">
+      <p id="error" class="error" role="alert" hidden></p>
+
+      <div id="empty" class="empty">
+        <h2 data-i18n="emptyTitle"></h2>
+        <p data-i18n="emptyText"></p>
+      </div>
+
+      <div id="results" hidden>
+        <h2 data-i18n="sSummary"></h2>
+        <div id="tiles" class="tiles"></div>
+        <p id="tooEasy" class="hint" data-i18n="tooEasy" hidden></p>
+        <ul id="cutWarn" class="warn-list" hidden></ul>
+
+        <h2 data-i18n="sCharts"></h2>
+        <div id="charts" class="charts"></div>
+
+        <h2 data-i18n="sCode"></h2>
+        <div class="code-box">
+          <p class="hint" data-i18n="codeHelp"></p>
+          <textarea id="code" readonly rows="4" spellcheck="false" aria-label="code"></textarea>
+          <div class="code-actions">
+            <button type="button" id="copyBtn" class="btn" data-i18n="copy"></button>
+            <span id="codeSize" class="hint"></span>
+          </div>
+          <p id="codeTooLong" class="error" hidden data-i18n="codeTooLong"></p>
+        </div>
+
+        <h2 data-i18n="sTable"></h2>
+        <div class="table-scroll">
+          <table class="pass-table">
+            <thead><tr>
+              <th data-i18n="colKm"></th><th data-i18n="colWhat"></th><th data-i18n="colTime"></th><th data-i18n="colElapsed"></th>
+              <th data-i18n="colGain"></th><th data-i18n="colSpeed"></th><th data-i18n="colPower"></th>
+            </tr></thead>
+            <tbody id="passRows"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot" data-i18n="footer"></footer>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
