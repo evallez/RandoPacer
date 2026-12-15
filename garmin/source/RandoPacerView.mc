@@ -13,6 +13,8 @@ class Row {
     var texts as Array<String> = [] as Array<String>;
     var bigs as Array<Boolean> = [] as Array<Boolean>;
     var colors as Array<Number> = [] as Array<Number>;
+    // Plain rows show their value in the label's font, all pieces the same size.
+    var plain as Boolean = false;
 
     function initialize(l as String) {
         label = l;
@@ -25,6 +27,11 @@ class Row {
         texts.add(text);
         bigs.add(big);
         colors.add(color);
+        return self;
+    }
+
+    function asPlain() as Row {
+        plain = true;
         return self;
     }
 }
@@ -280,17 +287,26 @@ class RandoPacerView extends WatchUi.DataField {
                 lf = Graphics.FONT_XTINY;
             }
             dc.drawText(pad, y + 1, lf, row.label, Graphics.TEXT_JUSTIFY_LEFT);
-            drawValue(dc, row, pad, y + labelH - overlap, maxW, rowH - labelH + overlap);
+            if (row.plain) {
+                drawValue(dc, row, pad, y + labelH, maxW, rowH - labelH, lf);
+            } else {
+                drawValue(dc, row, pad, y + labelH - overlap, maxW, rowH - labelH + overlap, lf);
+            }
         }
     }
 
     // Draws a row's value in the largest font that fits, numbers big and units small on the same baseline.
-    private function drawValue(dc as Graphics.Dc, row as Row, x as Number, y as Number, maxW as Number, maxH as Number) as Void {
-        var bigFonts = [Graphics.FONT_LARGE, Graphics.FONT_MEDIUM, Graphics.FONT_SMALL, Graphics.FONT_TINY];
+    // A plain row is drawn in the label's font (or smaller if it does not fit), every piece the same size.
+    private function drawValue(dc as Graphics.Dc, row as Row, x as Number, y as Number, maxW as Number, maxH as Number,
+            labelFont as Graphics.FontType) as Void {
+        var bigFonts = [Graphics.FONT_LARGE, Graphics.FONT_MEDIUM, Graphics.FONT_SMALL, Graphics.FONT_TINY] as Array<Graphics.FontType>;
+        if (row.plain) {
+            bigFonts = [labelFont, Graphics.FONT_TINY, Graphics.FONT_XTINY] as Array<Graphics.FontType>;
+        }
         var big = Graphics.FONT_XTINY;
         var small = Graphics.FONT_XTINY;
         for (var f = 0; f < bigFonts.size(); f++) {
-            var sm = f < 2 ? Graphics.FONT_TINY : Graphics.FONT_XTINY;
+            var sm = row.plain ? bigFonts[f] : (f < 2 ? Graphics.FONT_TINY : Graphics.FONT_XTINY);
             if (dc.getFontHeight(bigFonts[f]) <= maxH && valueWidth(dc, row, bigFonts[f], sm) <= maxW) {
                 big = bigFonts[f];
                 small = sm;
@@ -472,13 +488,12 @@ class RandoPacerView extends WatchUi.DataField {
                 var leave = a > 0 ? Fmt.clock(Time.now().add(new Time.Duration(a.toNumber())), multiDay) : t(:LeaveNow);
                 rows.add(new Row(t(:StopNow)).add(leave, true, fg));
             } else if (next >= 0) {
-                // "Pause : Ravito 15 min" above "dans 19 km".
+                // "Pause : Ravito 15 min" above "dans 19 km", both in the same font.
                 rows.add(new Row(t(:StopLabel) + " " + stopName(p.stopType[next]) + " " + Fmt.duration(p.stopDur[next]))
-                    .add(t(:In) + " ", false, fg)
-                    .add(Fmt.distNum(p.stopPos[next] - _pos), true, fg)
-                    .add(Fmt.distUnit(), false, fg));
+                    .add(t(:In) + " " + Fmt.distNum(p.stopPos[next] - _pos) + Fmt.distUnit(), false, fg)
+                    .asPlain());
             } else {
-                rows.add(new Row(t(:NextStop)).add(t(:NoStop), true, fg));
+                rows.add(new Row(t(:NextStop)).add(t(:NoStop), false, fg).asPlain());
             }
             rows.add(new Row(t(:Remaining))
                 .add(Fmt.distNum(p.totalDist - _pos), true, fg)
@@ -511,7 +526,7 @@ class RandoPacerView extends WatchUi.DataField {
     }
 
     // Target effort for the current section, then the live value; the target zone goes in the label:
-    // "Effort cible Z2 / actuel" above "121-141 / 135" (heart rate) or "150 / 142 W" (power, 3 s average).
+    // "Effort cible Z2 / actuel" above "121-141 / 135 bpm" (heart rate) or "150 / 142 W" (power, 3 s average).
     // The live value is green in the target zone or below it, red above it.
     private function effortRow(p as Plan, fg as Number, good as Number, bad as Number) as Row {
         var watts = Pacer.targetPower(p, _pos);
@@ -529,9 +544,11 @@ class RandoPacerView extends WatchUi.DataField {
                 .add(lo.toString() + "-" + hi + " / ", true, fg);
             var hr = _hr;
             if (hr != null) {
-                return hrRow.add(hr.toString(), true, hr <= hi ? good : bad);
+                hrRow.add(hr.toString(), true, hr <= hi ? good : bad);
+            } else {
+                hrRow.add("--", true, fg);
             }
-            return hrRow.add("--", true, fg);
+            return hrRow.add(" bpm", false, fg);
         }
         if (watts < 10) {
             return new Row(t(:Effort) + " " + t(:EffortNow)).add("--", true, fg);
