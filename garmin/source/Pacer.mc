@@ -94,6 +94,78 @@ module Pacer {
         return plannedAt(p, x) - elapsed;
     }
 
+    // Planned elapsed time when arriving at x, before any stop located there.
+    function arrivalAt(p as Plan, x as Float) as Float {
+        var sum = 0;
+        for (var i = 0; i < p.stopPos.size(); i++) {
+            if (p.stopPos[i] < x - 1) {
+                sum += p.stopDur[i];
+            }
+        }
+        return movingAt(p, x) + sum;
+    }
+
+    // Planned elapsed time when leaving stop i (stops at the same place are taken in order).
+    function leaveAt(p as Plan, i as Number) as Float {
+        var sum = 0;
+        for (var j = 0; j <= i; j++) {
+            sum += p.stopDur[j];
+        }
+        return movingAt(p, p.stopPos[i].toFloat()) + sum;
+    }
+
+    // Cutoffs are times of day: they follow the planned start (epoch seconds). When the ride starts
+    // far from it (a plan made for another day), they follow the actual start instead.
+    const CUTOFF_START_WINDOW = 12 * 3600;
+
+    function cutoffBase(p as Plan, start as Number) as Number {
+        var planned = p.startMin * 60;
+        var d = start - planned;
+        return d.abs() <= CUTOFF_START_WINDOW ? planned : start;
+    }
+
+    // Index of the next cutoff not reached yet, or -1. A cutoff counts as reached like a stop.
+    function nextCutoff(p as Plan, x as Float) as Number {
+        for (var i = 0; i < p.cutPos.size(); i++) {
+            if (p.cutPos[i] - STOP_TOLERANCE >= x) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    // Epoch seconds are too large for Float (about 2 min of precision): times of day stay Numbers,
+    // and only offsets from the start go through Float.
+
+    // Seconds left at cutoff i when arriving as estimated, keeping the current gap a to the plan
+    // (negative = after closing).
+    function cutoffMargin(p as Plan, i as Number, start as Number, a as Float) as Float {
+        var close = cutoffBase(p, start) - start + p.cutClose[i] * 60;
+        return close - (arrivalAt(p, p.cutPos[i].toFloat()) - a);
+    }
+
+    // Seconds between the estimated arrival at cutoff i and its opening (positive = arriving
+    // before it opens), or 0 without an opening time.
+    function cutoffEarly(p as Plan, i as Number, start as Number, a as Float) as Float {
+        if (p.cutOpen[i] < 0) {
+            return 0.0;
+        }
+        var open = cutoffBase(p, start) - start + p.cutOpen[i] * 60;
+        return open - (arrivalAt(p, p.cutPos[i].toFloat()) - a);
+    }
+
+    // Opening time of cutoff i (epoch seconds), or -1 without one.
+    function cutoffOpens(p as Plan, i as Number, start as Number) as Number {
+        return p.cutOpen[i] >= 0 ? cutoffBase(p, start) + p.cutOpen[i] * 60 : -1;
+    }
+
+    // Latest time (epoch seconds) to leave stop s and still reach cutoff i before it closes,
+    // riding the rest of the way as planned.
+    function lastLeave(p as Plan, s as Number, i as Number, start as Number) as Number {
+        var ride = arrivalAt(p, p.cutPos[i].toFloat()) - leaveAt(p, s);
+        return cutoffBase(p, start) + p.cutClose[i] * 60 - ride.toNumber();
+    }
+
     // Index of the next stop not reached yet, or -1.
     function nextStop(p as Plan, x as Float) as Number {
         for (var i = 0; i < p.stopPos.size(); i++) {

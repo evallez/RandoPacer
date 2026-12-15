@@ -8,6 +8,9 @@ import Toybox.Test;
 const GOLDEN = "UlACkE7gEgIBzAjMCKAf2ATIAShQ8C6wCZYBAFmgHwoAiw==";
 // The same plan in the first format, without altitudes: still accepted, but no profile.
 const GOLDEN_V1 = "UlABkE7gEgIBzAigH9gEyAEo8C6wCZYBAKAfCgAN";
+// The same plan with time cutoffs (format v3), planned to start on 2026-06-06 at 05:00 UTC:
+// at the stop (opens after 5 min, closes after 30 min) and at the finish (closes after 1 h).
+const GOLDEN_V3 = "UlADkE7gEgIBzAjMCKAf2ATIAShQ8C6wCZYBAFmgHwoA7LiTDgKgHx4G8C48ABA=";
 
 (:test)
 function decodesThePlannerCode(logger as Logger) as Boolean {
@@ -82,5 +85,52 @@ function pacingArithmetic(logger as Logger) as Boolean {
     Test.assert((Pacer.altAt(p, 2000.0) - 120.0).abs() < 0.01);
     Test.assert((Pacer.altAt(p, 7000.0) - 117.5).abs() < 0.01);
     Test.assert((Pacer.altAt(p, 10000.0) - 95.0).abs() < 0.01);
+    return true;
+}
+
+(:test)
+function cutoffs(logger as Logger) as Boolean {
+    Test.assert(!(PlanCodec.decode(GOLDEN) as Plan).hasCutoffs());
+    var res = PlanCodec.decode(GOLDEN_V3);
+    Test.assert(res instanceof Plan);
+    var p = res as Plan;
+    Test.assert(p.hasCutoffs());
+    Test.assertEqual(p.startMin, 29678700);
+    Test.assertEqual(p.cutPos[0], 4000);
+    Test.assertEqual(p.cutPos[1], 10000);
+    Test.assertEqual(p.cutClose[0], 30);
+    Test.assertEqual(p.cutClose[1], 60);
+    Test.assertEqual(p.cutOpen[0], 5);
+    Test.assertEqual(p.cutOpen[1], -1);
+    Test.assertEqual(p.segPower[0], 200);
+    // Arrival at km 4 is before the stop there; leaving it is 10 min later.
+    Test.assert((Pacer.arrivalAt(p, 4000.0) - 600.0).abs() < 0.01);
+    Test.assert((Pacer.leaveAt(p, 0) - 1200.0).abs() < 0.01);
+    Test.assert((Pacer.arrivalAt(p, 10000.0) - 2400.0).abs() < 0.01);
+    Test.assertEqual(Pacer.nextCutoff(p, 3500.0), 0);
+    Test.assertEqual(Pacer.nextCutoff(p, 3800.0), 1);
+    Test.assertEqual(Pacer.nextCutoff(p, 9800.0), -1);
+    var planned = 29678700 * 60;
+    // Started 5 min after the planned start: cutoffs keep the planned times.
+    Test.assertEqual(Pacer.cutoffBase(p, planned + 300), planned);
+    // Started the next day: they follow the actual start.
+    Test.assertEqual(Pacer.cutoffBase(p, planned + 86400), planned + 86400);
+    // On plan from the planned start: 30 min - 10 min = 20 min of margin at km 4.
+    Test.assert((Pacer.cutoffMargin(p, 0, planned, 0.0) - 1200.0).abs() < 0.01);
+    // 5 min behind the plan: 60 min - 40 min - 5 min = 15 min at the finish.
+    Test.assert((Pacer.cutoffMargin(p, 1, planned, -300.0) - 900.0).abs() < 0.01);
+    // Started 2 min late and 4 min ahead since: 2 min margin over the planned times.
+    Test.assert((Pacer.cutoffMargin(p, 0, planned + 120, 240.0) - 1320.0).abs() < 0.01);
+    Test.assertEqual(Pacer.cutoffOpens(p, 0, planned), planned + 300);
+    Test.assertEqual(Pacer.cutoffOpens(p, 1, planned), -1);
+    // Arriving at km 4 after 10 min, it opened 5 min after the start; 7 min ahead, it is still shut.
+    Test.assert(Pacer.cutoffEarly(p, 0, planned, 0.0) < 0);
+    Test.assert((Pacer.cutoffEarly(p, 0, planned, 420.0) - 120.0).abs() < 0.01);
+    Test.assertEqual(Pacer.cutoffEarly(p, 1, planned, 3000.0), 0.0);
+    // At the stop: leave by 40 min after the start to reach the finish (20 min of riding) at 60 min.
+    Test.assertEqual(Pacer.lastLeave(p, 0, 1, planned), planned + 2400);
+    Test.assertEqual(Fmt.margin(1500.0), "+25 min");
+    Test.assertEqual(Fmt.margin(5100.0), "+1h25");
+    Test.assertEqual(Fmt.margin(-720.0), "-12 min");
     return true;
 }

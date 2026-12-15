@@ -24,7 +24,6 @@
     <string id="Food">Ravito</string>
     <string id="Sleep">Sommeil</string>
     <string id="Other">Pause</string>
-    <string id="StopLabel">Pause :</string>
     <string id="StopNow">Pause : repartir avant</string>
     <string id="LeaveNow">Repartir !</string>
     <string id="In">dans</string>
@@ -32,4 +31,8 @@
     <string id="NoFtp">FTP ?</string>
     <string id="Stops">pauses</string>
     <string id="NoStop">aucune</string>
+    <string id="NoMoreStop">Plus de pause</string>
+    <string id="CutIn">Barrière dans $1$ :</string>
+    <string id="Opens">ouvre</string>
+    <string id="LeavePlanLimit">Repartir : plan / limite</string>
 </strings>

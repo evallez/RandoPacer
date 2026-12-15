@@ -24,7 +24,6 @@
     <string id="Food">Food</string>
     <string id="Sleep">Sleep</string>
     <string id="Other">Stop</string>
-    <string id="StopLabel">Stop:</string>
     <string id="StopNow">Stop: leave by</string>
     <string id="LeaveNow">Leave now</string>
     <string id="In">in</string>
@@ -32,4 +31,8 @@
     <string id="NoFtp">set FTP</string>
     <string id="Stops">stops</string>
     <string id="NoStop">none</string>
+    <string id="NoMoreStop">No more stops</string>
+    <string id="CutIn">Cutoff in $1$:</string>
+    <string id="Opens">opens</string>
+    <string id="LeavePlanLimit">Leave: plan / limit</string>
 </strings>

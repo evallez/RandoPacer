@@ -83,6 +83,16 @@ module Fmt {
         return sign + (total / 60) + " h " + (total % 60).format("%02d");
     }
 
+    // Margin to a cutoff, compact: "+25 min", "+1h25", "-12 min".
+    function margin(sec as Float) as String {
+        var sign = sec < 0 ? "-" : "+";
+        var total = (sec < 0 ? -sec : sec).toNumber() / 60;
+        if (total < 60) {
+            return sign + total + " min";
+        }
+        return sign + (total / 60) + "h" + (total % 60).format("%02d");
+    }
+
     // Seconds → "25 min", "6 h 00"
     function duration(sec as Number) as String {
         var total = sec / 60;

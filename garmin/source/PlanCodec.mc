@@ -20,8 +20,18 @@ class Plan {
     var stopPos as Array<Number> = [] as Array<Number>;
     var stopDur as Array<Number> = [] as Array<Number>;
     var stopType as Array<Number> = [] as Array<Number>;
+    // Time cutoffs (format v3): planned start (minutes since 1970 UTC), then per cutoff its position (m)
+    // and its closing and opening times in minutes after the planned start (opening -1 = none).
+    var startMin as Number = 0;
+    var cutPos as Array<Number> = [] as Array<Number>;
+    var cutClose as Array<Number> = [] as Array<Number>;
+    var cutOpen as Array<Number> = [] as Array<Number>;
 
     function initialize() {
+    }
+
+    function hasCutoffs() as Boolean {
+        return cutPos.size() > 0;
     }
 
     function segCount() as Number {
@@ -92,8 +102,8 @@ class PlanReader {
     }
 }
 
-// Formats v1 and v2 — see docs/js/encode.js in the repository (the planner writes them).
-// v2 adds the altitudes used to draw the profile.
+// Formats v1 to v3 — see docs/js/encode.js in the repository (the planner writes them).
+// v2 adds the altitudes used to draw the profile, v3 the time cutoffs.
 module PlanCodec {
 
     // Returns a Plan, or the String "empty" / "bad".
@@ -114,7 +124,7 @@ module PlanCodec {
             sum = (sum + (bytes[i] as Number)) % 256;
         }
         var version = bytes[2] as Number;
-        if (sum != bytes[n - 1] || bytes[0] != 0x52 || bytes[1] != 0x50 || version < 1 || version > 2) {
+        if (sum != bytes[n - 1] || bytes[0] != 0x52 || bytes[1] != 0x50 || version < 1 || version > 3) {
             return "bad";
         }
 
@@ -165,6 +175,27 @@ module PlanCodec {
             stopPos[s] = pos;
             stopDur[s] = r.varint() * 60;
             stopType[s] = r.byte();
+        }
+
+        if (version >= 3) {
+            p.startMin = r.varint();
+            var nCut = r.varint();
+            if (r.bad || nCut > 200) {
+                return "bad";
+            }
+            var cutPos = new Array<Number>[nCut];
+            var cutClose = new Array<Number>[nCut];
+            var cutOpen = new Array<Number>[nCut];
+            pos = 0;
+            for (var c = 0; c < nCut; c++) {
+                pos += r.varint();
+                cutPos[c] = pos;
+                cutClose[c] = r.varint();
+                cutOpen[c] = r.varint() - 1;
+            }
+            p.cutPos = cutPos;
+            p.cutClose = cutClose;
+            p.cutOpen = cutOpen;
         }
         if (r.bad || !r.atEnd() || d <= 0) {
             return "bad";

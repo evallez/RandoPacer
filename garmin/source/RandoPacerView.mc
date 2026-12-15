@@ -69,7 +69,6 @@ class RandoPacerView extends WatchUi.DataField {
             :Target => Rez.Strings.Target,
             :Effort => Rez.Strings.Effort,
             :EffortNow => Rez.Strings.EffortNow,
-            :StopLabel => Rez.Strings.StopLabel,
             :Finish => Rez.Strings.Finish,
             :NextStop => Rez.Strings.NextStop,
             :Remaining => Rez.Strings.Remaining,
@@ -82,6 +81,10 @@ class RandoPacerView extends WatchUi.DataField {
             :Finished => Rez.Strings.Finished,
             :NoFtp => Rez.Strings.NoFtp,
             :NoStop => Rez.Strings.NoStop,
+            :NoMoreStop => Rez.Strings.NoMoreStop,
+            :CutIn => Rez.Strings.CutIn,
+            :Opens => Rez.Strings.Opens,
+            :LeavePlanLimit => Rez.Strings.LeavePlanLimit,
             :Stops => Rez.Strings.Stops,
             :GuidancePower => Rez.Strings.GuidancePower,
             :GuidanceHr => Rez.Strings.GuidanceHr
@@ -280,10 +283,10 @@ class RandoPacerView extends WatchUi.DataField {
             dc.drawLine(pad, y, w - pad, y);
             dc.setColor(fg, Graphics.COLOR_TRANSPARENT);
             var lf = labelFont;
-            if (dc.getTextWidthInPixels(row.label, lf) > maxW) {
+            if (tooWide(dc, row, lf, maxW)) {
                 lf = Graphics.FONT_TINY;
             }
-            if (dc.getTextWidthInPixels(row.label, lf) > maxW) {
+            if (tooWide(dc, row, lf, maxW)) {
                 lf = Graphics.FONT_XTINY;
             }
             dc.drawText(pad, y + 1, lf, row.label, Graphics.TEXT_JUSTIFY_LEFT);
@@ -293,6 +296,14 @@ class RandoPacerView extends WatchUi.DataField {
                 drawValue(dc, row, pad, y + labelH - overlap, maxW, rowH - labelH + overlap, lf);
             }
         }
+    }
+
+    // The label does not fit in this font; for a plain row, the label or the value (both use the same font).
+    private function tooWide(dc as Graphics.Dc, row as Row, font as Graphics.FontType, maxW as Number) as Boolean {
+        if (dc.getTextWidthInPixels(row.label, font) > maxW) {
+            return true;
+        }
+        return row.plain && valueWidth(dc, row, font, font) > maxW;
     }
 
     // Draws a row's value in the largest font that fits, numbers big and units small on the same baseline.
@@ -427,6 +438,18 @@ class RandoPacerView extends WatchUi.DataField {
             }
         }
 
+        // Cutoffs in the window: solid orange lines.
+        dc.setColor(Graphics.COLOR_ORANGE, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(2);
+        for (var c = 0; c < p.cutPos.size(); c++) {
+            var cp = p.cutPos[c];
+            if (cp >= ws && cp <= ws + span) {
+                var x = x0 + ((cp - ws) / span * (n - 1)).toNumber();
+                dc.drawLine(x, top, x, bottom);
+            }
+        }
+        dc.setPenWidth(1);
+
         // The rider.
         var yr = low - ((Pacer.altAt(p, _pos) - lo) * scale).toNumber();
         dc.setColor(bg, Graphics.COLOR_TRANSPARENT);
@@ -480,21 +503,7 @@ class RandoPacerView extends WatchUi.DataField {
             .add(Fmt.clock(finishEst, false), true, deltaColor(a, fg, bg)));
 
         if (!finished) {
-            var here = Pacer.stopHere(p, _pos);
-            var stopped = _speed == null || (_speed as Float) < 1.0;
-            var next = Pacer.nextStop(p, _pos);
-            if (here >= 0 && stopped) {
-                // At a planned stop: when to leave to stay on plan.
-                var leave = a > 0 ? Fmt.clock(Time.now().add(new Time.Duration(a.toNumber())), multiDay) : t(:LeaveNow);
-                rows.add(new Row(t(:StopNow)).add(leave, true, fg));
-            } else if (next >= 0) {
-                // "Pause : Ravito 15 min" above "dans 19 km", both in the same font.
-                rows.add(new Row(t(:StopLabel) + " " + stopName(p.stopType[next]) + " " + Fmt.duration(p.stopDur[next]))
-                    .add(t(:In) + " " + Fmt.distNum(p.stopPos[next] - _pos) + Fmt.distUnit(), false, fg)
-                    .asPlain());
-            } else {
-                rows.add(new Row(t(:NextStop)).add(t(:NoStop), false, fg).asPlain());
-            }
+            rows.add(stopRow(p, a, multiDay, fg, good, bad));
             rows.add(new Row(t(:Remaining))
                 .add(Fmt.distNum(p.totalDist - _pos), true, fg)
                 .add(Fmt.distUnit() + " / ", false, fg)
@@ -502,6 +511,54 @@ class RandoPacerView extends WatchUi.DataField {
                 .add(Fmt.elevUnit(), false, fg));
         }
         return rows;
+    }
+
+    // The stop zone. Without cutoffs: "Prochaine pause" above "Ravito 15 min dans 40 km".
+    // With cutoffs: "Ravito 15 min dans 40 km" above "Barrière dans 52 km : +1h25" (margin coloured),
+    // all in the same font. At a stop: when to leave, as planned and at the latest for the next cutoff.
+    private function stopRow(p as Plan, a as Float, multiDay as Boolean, fg as Number, good as Number, bad as Number) as Row {
+        var startSec = (_startTime as Time.Moment).value();
+        var here = Pacer.stopHere(p, _pos);
+        var stopped = _speed == null || (_speed as Float) < 1.0;
+        var next = Pacer.nextStop(p, _pos);
+        var cut = Pacer.nextCutoff(p, _pos);
+        if (here >= 0 && stopped) {
+            var leave = a > 0 ? Fmt.clock(Time.now().add(new Time.Duration(a.toNumber())), multiDay) : t(:LeaveNow);
+            if (cut < 0) {
+                return new Row(t(:StopNow)).add(leave, true, fg);
+            }
+            // "Repartir : plan / limite" above "02:50 / 03:40": the limit turns orange, then red, as it nears.
+            var last = Pacer.lastLeave(p, here, cut, startSec);
+            var left = (last - Time.now().value()).toFloat();
+            return new Row(t(:LeavePlanLimit))
+                .add(leave + " / ", true, fg)
+                .add(Fmt.clock(new Time.Moment(last), multiDay), true, marginColor(left, good, bad));
+        }
+        var stopLine = next >= 0
+            ? stopName(p.stopType[next]) + " " + Fmt.duration(p.stopDur[next]) + " " + t(:In) + " " + Fmt.dist(p.stopPos[next] - _pos)
+            : "";
+        if (cut < 0) {
+            return new Row(t(:NextStop)).add(next >= 0 ? stopLine : t(:NoStop), false, fg).asPlain();
+        }
+        var row = new Row(next >= 0 ? stopLine : t(:NoMoreStop));
+        var head = Lang.format(t(:CutIn), [Fmt.dist(p.cutPos[cut] - _pos)]) + " ";
+        if (Pacer.cutoffEarly(p, cut, startSec, a) > 0) {
+            // Arriving before it opens.
+            var opens = new Time.Moment(Pacer.cutoffOpens(p, cut, startSec));
+            row.add(head + t(:Opens) + " " + Fmt.clock(opens, multiDay), false, Graphics.COLOR_ORANGE);
+        } else {
+            var margin = Pacer.cutoffMargin(p, cut, startSec, a);
+            row.add(head, false, fg).add(Fmt.margin(margin), false, marginColor(margin, good, bad));
+        }
+        return row.asPlain();
+    }
+
+    // Margin to a cutoff: green from 30 min, orange below, red once negative.
+    private function marginColor(sec as Float, good as Number, bad as Number) as Number {
+        if (sec >= 1800) {
+            return good;
+        }
+        return sec >= 0 ? Graphics.COLOR_ORANGE : bad;
     }
 
     // "18.2 / 17.6 km/h": the live speed is green above the target, red below,
