@@ -14,9 +14,13 @@
 // Unsigned LEB128 varints: 7 bits per byte, high bit = "more bytes follow".
 // Zigzag: 0, -1, 1, -2, 2… → 0, 1, 2, 3, 4…
 // Format v1 is v2 without startAltitude and without the altitude changes (no profile on the device).
+// Format v3 (plans with time cutoffs) is v2 followed, before the checksum, by:
+//   varint plannedStart (minutes since 1970-01-01 UTC)   varint nCut
+//   nCut × [varint deltaPos (m, from previous cutoff), varint closing (min after the planned start),
+//           varint opening + 1 (min after the planned start; 0 = no opening time)]
+// Plans without cutoffs stay in v2, so that older versions of the data field still read them.
 
 export const PAUSE_TYPES = ['food', 'sleep', 'other'];
-const VERSION = 2;
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
 function pushVarint(out, value) {
@@ -61,7 +65,8 @@ export function fromBase64(str) {
  *               segments: [{len, dt, power, gain, alt (altitude at the section's end)}], pauses: [{pos, dur, type}]}
  */
 export function encodePlan(plan) {
-  const out = [0x52, 0x50, VERSION];
+  const cutoffs = plan.cutoffs || [];
+  const out = [0x52, 0x50, cutoffs.length ? 3 : 2];
   pushVarint(out, plan.totalDistance);
   pushVarint(out, plan.targetTotal);
   pushVarint(out, plan.segments.length);
@@ -90,6 +95,18 @@ export function encodePlan(plan) {
     out.push(Math.max(0, PAUSE_TYPES.indexOf(p.type)));
     prev = pos;
   }
+  if (cutoffs.length) {
+    pushVarint(out, plan.startMin);
+    pushVarint(out, cutoffs.length);
+    prev = 0;
+    for (const c of cutoffs) {
+      const pos = Math.round(c.pos);
+      pushVarint(out, pos - prev);
+      pushVarint(out, c.close);
+      pushVarint(out, c.open == null ? 0 : Math.max(0, c.open) + 1);
+      prev = pos;
+    }
+  }
   out.push(out.reduce((a, b) => (a + b) % 256, 0));
   return toBase64(out);
 }
@@ -102,7 +119,7 @@ export function decodePlan(code) {
   if (sum !== bytes[bytes.length - 1]) throw new Error('badChecksum');
   if (bytes[0] !== 0x52 || bytes[1] !== 0x50) throw new Error('badCode');
   const version = bytes[2];
-  if (version !== 1 && version !== 2) throw new Error('badVersion');
+  if (version < 1 || version > 3) throw new Error('badVersion');
   let i = 3;
   const read = () => {
     let v = 0, mul = 1, byte;
@@ -138,6 +155,19 @@ export function decodePlan(code) {
     const type = PAUSE_TYPES[bytes[i++]] ?? 'other';
     pauses.push({ pos, dur, type });
   }
+  const cutoffs = [];
+  let startMin = null;
+  if (version >= 3) {
+    startMin = read();
+    const nCut = read();
+    pos = 0;
+    for (let k = 0; k < nCut; k++) {
+      pos += read();
+      const close = read();
+      const open = read();
+      cutoffs.push({ pos, close, open: open > 0 ? open - 1 : null });
+    }
+  }
   if (i !== bytes.length - 1) throw new Error('badCode');
-  return { version, totalDistance, targetTotal, sensorCorr, startAlt, segments, pauses };
+  return { version, totalDistance, targetTotal, sensorCorr, startAlt, segments, pauses, startMin, cutoffs };
 }

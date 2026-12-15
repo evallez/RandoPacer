@@ -33,10 +33,11 @@ export function slopeFactor(grade, climbBoost) {
  * @param segments from segmentProfile
  * @param pauses [{pos (m, snapped), dur (s), ...}] sorted by pos
  * @param p params (see DEFAULTS)
- * @param basePower W
+ * @param basePower W: one value for the whole course, or one per section
  * @param startMs departure (epoch ms) — used for night detection
  */
 export function simulate(segments, pauses, p, basePower, startMs) {
+  const baseAt = typeof basePower === 'number' ? () => basePower : k => basePower[k];
   const mass = p.riderKg + p.bikeKg;
   const vmax = p.vmaxKmh / 3.6;
   const vmaxNight = p.vmaxNightKmh / 3.6;
@@ -51,7 +52,7 @@ export function simulate(segments, pauses, p, basePower, startMs) {
     const night = p.nightOn && startMs != null && isNight(new Date(startMs + t * 1000), s.lat, s.lon);
     const fNight = night ? 1 - p.nightReduction : 1;
     const phys = { mass, cda: p.cda, rho: airDensity(s.alt) };
-    let power = basePower * slopeFactor(s.grade, p.climbBoost) * fFatigue * fNight;
+    let power = baseAt(k) * slopeFactor(s.grade, p.climbBoost) * fFatigue * fNight;
     let v = speedFromPower(power, s.grade, phys);
     const cap = night ? vmaxNight : vmax;
     let capped = false;
@@ -95,40 +96,68 @@ export function sustainableIF(hours) {
   return SUSTAINABLE_IF[SUSTAINABLE_IF.length - 1][1];
 }
 
+const LO = 5, HI = 2000;
+
 /**
+ * Finds the base power of sections [from, to) that makes measure(sim) equal target,
+ * the sections before keeping their power. Fills base[from..to) with it.
+ * @returns {{ok: true, easy: boolean} | {ok: false, min: number}}
+ */
+function solvePortion(segments, pauses, p, startMs, base, from, to, measure, target) {
+  const set = v => { for (let k = from; k < to; k++) base[k] = v; };
+  set(HI);
+  const fastest = measure(simulate(segments, pauses, p, base, startMs));
+  if (fastest > target) return { ok: false, min: fastest };
+  set(LO);
+  if (measure(simulate(segments, pauses, p, base, startMs)) <= target) return { ok: true, easy: true };
+  let lo = LO, hi = HI;
+  for (let i = 0; i < 60; i++) {
+    const mid = Math.sqrt(lo * hi);
+    set(mid);
+    if (measure(simulate(segments, pauses, p, base, startMs)) > target) lo = mid; else hi = mid;
+    if (hi / lo < 1.00001) break;
+  }
+  set(hi);
+  return { ok: true, easy: false };
+}
+
+/**
+ * @param anchors [{pos, t}] optional passage targets: reach pos (m, a section boundary) t seconds
+ *   after the start, before any stop there. The effort changes at each anchor; the total stays targetSec.
  * @returns {{ok: true, basePower, sim, avgPower, np, intensity, verdict, ...} | {ok: false, error, ...}}
  */
-export function solvePlan(segments, pauses, p, targetSec, startMs) {
+export function solvePlan(segments, pauses, p, targetSec, startMs, anchors = []) {
   const pauseTotal = pauses.reduce((a, x) => a + x.dur, 0);
   if (pauseTotal >= targetSec) return { ok: false, error: 'pausesExceed', pauseTotal };
 
-  const LO = 5, HI = 2000;
-  const fastest = simulate(segments, pauses, p, HI, startMs);
-  if (fastest.total > targetSec) return { ok: false, error: 'tooFast', minTotal: fastest.total };
-
-  let lo = LO, hi = HI;
-  let sim = simulate(segments, pauses, p, lo, startMs);
-  if (sim.total > targetSec) {
-    for (let i = 0; i < 60; i++) {
-      const mid = Math.sqrt(lo * hi);
-      const s = simulate(segments, pauses, p, mid, startMs);
-      if (s.total > targetSec) lo = mid; else hi = mid;
-      if (hi / lo < 1.00001) break;
-    }
-    sim = simulate(segments, pauses, p, hi, startMs);
-  } else {
-    hi = lo; // even a minimal effort is fast enough
+  const n = segments.length;
+  const base = new Array(n).fill(HI);
+  let from = 0;
+  let easy = true;
+  for (const a of anchors) {
+    const k = segments.findIndex(g => Math.abs(g.start - a.pos) < 0.5);
+    if (k <= from) continue;
+    const arrival = sim => sim.rows[k - 1].t0 + sim.rows[k - 1].dt;
+    const r = solvePortion(segments, pauses, p, startMs, base, from, k, arrival, a.t);
+    if (!r.ok) return { ok: false, error: 'anchorTooFast', pos: a.pos, minT: r.min };
+    easy = easy && r.easy;
+    from = k;
   }
+  const r = solvePortion(segments, pauses, p, startMs, base, from, n, sim => sim.total, targetSec);
+  if (!r.ok) return { ok: false, error: 'tooFast', minTotal: r.min };
+  easy = easy && r.easy;
+
+  const sim = simulate(segments, pauses, p, base, startMs);
   const { avg, np } = powerStats(sim.rows);
   const res = {
     ok: true,
-    basePower: hi,
+    basePower: base,
     sim,
     pauseTotal,
     avgPower: avg,
     np,
     movingHours: sim.moving / 3600,
-    tooEasy: hi === LO,
+    tooEasy: easy,
   };
   if (p.ftp > 0) {
     // The FTP comes from the rider's own meter, so compare in meter units.
