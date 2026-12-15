@@ -29,6 +29,13 @@
     </div>
   </div>
 
+  <div id="notice" class="notice" hidden>
+    <div class="notice-box" role="status">
+      <span id="noticeText"></span>
+      <button type="button" id="noticeClose" class="icon-btn" aria-label="×">×</button>
+    </div>
+  </div>
+
   <main class="layout">
     <form id="settings" class="panel" onsubmit="return false">
       <fieldset>
@@ -142,6 +149,14 @@
           <label class="field"><span data-i18n="nightReduction"></span><input type="number" id="nightReduction" min="0" max="90" step="1" inputmode="numeric"></label>
           <label class="field"><span data-i18n="vmaxNight"></span><input type="number" id="vmaxNight" min="15" max="100" step="1" inputmode="numeric"></label>
         </div>
+      </fieldset>
+
+      <fieldset>
+        <legend data-i18n="sDefaults"></legend>
+        <p class="hint" data-i18n="defaultsHint"></p>
+        <p id="defaultsState" class="hint"></p>
+        <button type="button" id="setDefaults" class="btn btn-secondary" data-i18n="defaultsSet"></button>
+        <button type="button" id="clearDefaults" class="btn-link" data-i18n="defaultsClear" hidden></button>
       </fieldset>
     </form>
 

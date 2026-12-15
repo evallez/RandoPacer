@@ -428,37 +428,93 @@ function addPause() {
 
 // ---------- course loading ------------------------------------------------
 
+// A new course starts from scratch, except for the rider (weight, FTP, power meter) and the
+// rider's starting settings (bike, position, strategy). A course already saved reopens as last saved.
+const RIDER_KEYS = ['riderKg', 'ftp', 'sensorCorr'];
+const HABIT_KEYS = ['bikeKg', 'position', 'bags', 'cdaCustom', 'climbBoost', 'vmax',
+  'fatigueOn', 'fatiguePer24h', 'nightOn', 'nightReduction', 'vmaxNight'];
+const START_KEY = 'randopacer.startSettings';
+
+function startSettings() {
+  try { return JSON.parse(localStorage.getItem(START_KEY)); } catch { return null; }
+}
+
+function freshSettings() {
+  const cur = normalizeSettings(readSettings());
+  const habits = startSettings();
+  const out = {};
+  for (const [id, f] of Object.entries(FIELDS)) {
+    if (RIDER_KEYS.includes(id)) out[id] = cur[id];
+    else if (HABIT_KEYS.includes(id) && habits && id in habits) out[id] = habits[id];
+    else out[id] = typeof f.def === 'function' ? f.def() : f.def;
+  }
+  out.pauses = [];
+  out.cutoffs = [];
+  return out;
+}
+
+function setStartSettings() {
+  const v = normalizeSettings(readSettings());
+  const out = { saved: Date.now() };
+  for (const k of HABIT_KEYS) out[k] = v[k];
+  localStorage.setItem(START_KEY, JSON.stringify(out));
+  renderDefaultsState();
+  toast(t('defaultsSaved'));
+}
+
+function clearStartSettings() {
+  localStorage.removeItem(START_KEY);
+  renderDefaultsState();
+  toast(t('defaultsCleared'));
+}
+
+function renderDefaultsState() {
+  const s = startSettings();
+  $('defaultsState').textContent = s ? t('defaultsMine', { date: dateText(s.saved) }) : t('defaultsNone');
+  $('clearDefaults').hidden = !s;
+}
+
+function notice(msg) {
+  $('noticeText').textContent = msg || '';
+  $('notice').hidden = !msg;
+}
+
 async function loadFile(file) {
-  showError(null);
+  let next;
   try {
-    const text = await file.text();
-    const gpx = parseGPX(text);
-    setCourse({ name: gpx.name || file.name.replace(/\.gpx$/i, ''), track: packTrack(gpx.points) });
-    // The same course may be saved already: new versions go with it.
-    const known = lib.courses.find(c => c.hash === course.hash);
-    work = { courseId: known ? known.id : null, versionId: null };
-    savedJSON = null;
-    if (known) toast(t('courseKnown', { name: known.name }));
-    renderCuts();
-    update();
-    saveWork();
+    const gpx = parseGPX(await file.text());
+    const track = packTrack(gpx.points);
+    next = { name: gpx.name || file.name.replace(/\.gpx$/i, ''), track, profile: buildProfile(unpackTrack(track)) };
   } catch (e) {
-    course = null;
-    work = { courseId: null, versionId: null };
-    savedJSON = null;
-    $('courseInfo').hidden = true;
     const key = { noPoints: 'errNoPoints', noElevation: 'errNoElevation' }[e.code] || 'errRead';
     showError(t(key));
-    renderResults(null);
-    renderPlanBar();
-    saveWork();
+    return;
   }
+  // The plan on screen is about to be replaced.
+  if (isDirty() && !confirm(t('confirmReplace'))) return;
+  const known = lib.courses.find(c => c.hash === trackHash(next.track));
+  const latest = known && lib.versions.filter(v => v.courseId === known.id).sort((a, b) => b.updated - a.updated)[0];
+  showError(null);
+  setCourse(next);
+  if (latest) {
+    loadVersion(latest, known);
+    notice(t('noticeLatest', { version: latest.name, date: dateText(latest.updated) }));
+    return;
+  }
+  if (known) { course.name = known.name; showCourseInfo(); }
+  applySettings(freshSettings());
+  work = { courseId: known ? known.id : null, versionId: null };
+  savedJSON = null;
+  notice(t('noticeFresh'));
+  renderPauses();
+  renderCuts();
+  update();
+  saveWork();
 }
 
 /** The course to plan, from its packed track (points rounded the same way whether loaded or saved). */
-function setCourse({ name, track }) {
-  const profile = buildProfile(unpackTrack(track));
-  course = { name, track, hash: trackHash(track), profile };
+function setCourse({ name, track, profile }) {
+  course = { name, track, hash: trackHash(track), profile: profile || buildProfile(unpackTrack(track)) };
   showCourseInfo();
 }
 
@@ -836,8 +892,15 @@ async function openVersion(id) {
   const c = ver && byId(lib.courses, ver.courseId);
   if (!c) return;
   if (isDirty() && !confirm(t('confirmDiscard'))) return;
+  notice(null);
+  loadVersion(ver, c);
+  $('libDlg').close();
+}
+
+/** Puts a saved version on screen, with its course. */
+function loadVersion(ver, c) {
   applySettings(ver.settings);
-  setCourse({ name: c.name, track: c.track });
+  if (course && course.hash === c.hash) { course.name = c.name; showCourseInfo(); } else setCourse({ name: c.name, track: c.track });
   work = { courseId: c.id, versionId: ver.id };
   savedJSON = stableJSON(normalizeSettings(ver.settings));
   showError(null);
@@ -845,7 +908,6 @@ async function openVersion(id) {
   renderCuts();
   update();
   saveWork();
-  $('libDlg').close();
 }
 
 // ----- library window
@@ -1178,6 +1240,7 @@ function applyLang(l) {
   renderCuts();
   update();
   renderPlanBar();
+  renderDefaultsState();
   if ($('libDlg').open) renderLib();
 }
 
@@ -1193,7 +1256,8 @@ function init() {
   loadSettings();
   applyLang(detectLang());
   restoreWork();
-  const own = e => e.target.closest('#pauseRows, #cutRows');
+  // The GPX picker, the stops and the cutoffs handle their own changes.
+  const own = e => e.target.closest('#pauseRows, #cutRows, #gpx');
   $('settings').addEventListener('input', e => { if (!own(e)) schedule(); });
   $('settings').addEventListener('change', e => { if (!own(e)) schedule(); });
   // Cutoff settings that change the rows themselves.
@@ -1202,7 +1266,10 @@ function init() {
   $('cutInput').addEventListener('change', onCutInputChange);
   $('start').addEventListener('change', () => { if ($('cutMode').value === 'acp') renderCuts(); });
   $('addCut').addEventListener('click', addCut);
-  $('gpx').addEventListener('change', e => { if (e.target.files[0]) loadFile(e.target.files[0]); });
+  $('gpx').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) loadFile(f); });
+  $('noticeClose').addEventListener('click', () => notice(null));
+  $('setDefaults').addEventListener('click', setStartSettings);
+  $('clearDefaults').addEventListener('click', clearStartSettings);
   $('addPause').addEventListener('click', addPause);
   $('saveBtn').addEventListener('click', onSave);
   $('saveAsBtn').addEventListener('click', openSaveDialog);
