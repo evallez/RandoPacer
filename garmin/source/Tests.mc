@@ -73,6 +73,8 @@ function pacingArithmetic(logger as Logger) as Boolean {
     Test.assert((Pacer.targetPower(p, 1000.0) - 181.818).abs() < 0.01);
     Test.assert((Pacer.targetSpeed(p, 5000.0) - 5.0).abs() < 0.001);
     Test.assertEqual(Pacer.powerZone(0.70), 2);
+    Test.assert(((Pacer.powerZoneTop(2) as Float) - 0.75).abs() < 0.0001);
+    Test.assert(Pacer.powerZoneTop(7) == null);
     Test.assertEqual(Pacer.hrZone(0.95), 4);
     Test.assert((Pacer.gainAt(p, 2000.0) - 20.0).abs() < 0.01);
     // Altitude for the profile: 100 → 140 m over the first 4 km, then 140 → 95 m.

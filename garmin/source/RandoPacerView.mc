@@ -6,6 +6,24 @@ import Toybox.Time;
 import Toybox.UserProfile;
 import Toybox.WatchUi;
 
+// One line of the screen: a label above a value. In "plan / live" values only the live part is
+// coloured: green when it is good, red when it is not.
+class Row {
+    var label as String = "";
+    var before as String = "";  // plan part, e.g. "18.2 / "
+    var live as String = "";    // live part, coloured
+    var after as String = "";   // unit, e.g. " km/h"
+    var color as Number = 0;
+
+    function initialize(l as String, b as String, v as String, a as String, c as Number) {
+        label = l;
+        before = b;
+        live = v;
+        after = a;
+        color = c;
+    }
+}
+
 // Full-page data field: ahead/behind the plan, target and live speed and effort, finish time,
 // next stop, what is left and the profile of the coming kilometres, all on one screen.
 class RandoPacerView extends WatchUi.DataField {
@@ -195,8 +213,7 @@ class RandoPacerView extends WatchUi.DataField {
 
     private function drawFull(dc as Graphics.Dc, fg as Number, bg as Number, w as Number, h as Number, p as Plan) as Void {
         var pad = 6;
-        var labelFont = Graphics.FONT_XTINY;
-        var labelH = dc.getFontHeight(labelFont);
+        var maxW = w - 2 * pad;
         var bigFont = Graphics.FONT_LARGE;
         var headH = dc.getFontHeight(bigFont) + 2;
 
@@ -204,29 +221,50 @@ class RandoPacerView extends WatchUi.DataField {
         var a = Pacer.ahead(p, _pos, _elapsed);
         var finished = _pos >= p.totalDist - 100;
         var status = finished ? t(:Finished) : (a >= 60 ? t(:Ahead) : (a <= -60 ? t(:Behind) : t(:OnTime)));
+        var delta = Fmt.delta(a);
+        var statusFont = Graphics.FONT_SMALL;
+        if (dc.getTextWidthInPixels(status, statusFont) + dc.getTextWidthInPixels(delta, bigFont) + 8 > maxW) {
+            statusFont = Graphics.FONT_XTINY;
+        }
         dc.setColor(fg, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(pad, headH / 2, labelFont, status, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.drawText(pad, headH / 2, statusFont, status, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
         dc.setColor(deltaColor(a, fg, bg), Graphics.COLOR_TRANSPARENT);
-        dc.drawText(w - pad, headH / 2, bigFont, Fmt.delta(a), Graphics.TEXT_JUSTIFY_RIGHT | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.drawText(w - pad, headH / 2, bigFont, delta, Graphics.TEXT_JUSTIFY_RIGHT | Graphics.TEXT_JUSTIFY_VCENTER);
 
         // Profile of the coming kilometres at the bottom (plans made since the planner added altitudes).
         var profH = p.hasProfile() ? h * 28 / 100 : 0;
         if (profH > 0) {
-            drawProfile(dc, fg, bg, pad, h - profH, w - 2 * pad, profH, p);
+            drawProfile(dc, fg, bg, pad, h - profH, maxW, profH, p);
         }
 
-        // Rows: label above value.
-        var rows = buildRows(p, a, finished);
+        // Rows: label above value. Labels in the larger small font when the row has room for it.
+        var rows = buildRows(p, a, finished, fg, bg);
         var rowH = (h - headH - profH) / rows.size();
+        var labelFont = Graphics.FONT_TINY;
+        if (dc.getFontHeight(labelFont) + dc.getFontHeight(Graphics.FONT_MEDIUM) > rowH) {
+            labelFont = Graphics.FONT_XTINY;
+        }
+        var labelH = dc.getFontHeight(labelFont);
         for (var i = 0; i < rows.size(); i++) {
             var y = headH + i * rowH;
             var row = rows[i];
             dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
             dc.drawLine(pad, y, w - pad, y);
             dc.setColor(fg, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(pad, y + 1, labelFont, row[0], Graphics.TEXT_JUSTIFY_LEFT);
-            var font = fitFont(dc, row[1], w - 2 * pad, rowH - labelH);
-            dc.drawText(pad, y + labelH, font, row[1], Graphics.TEXT_JUSTIFY_LEFT);
+            var lf = dc.getTextWidthInPixels(row.label, labelFont) <= maxW ? labelFont : Graphics.FONT_XTINY;
+            dc.drawText(pad, y + 1, lf, row.label, Graphics.TEXT_JUSTIFY_LEFT);
+
+            // Value in up to three parts, only the live part coloured.
+            var font = fitFont(dc, row.before + row.live + row.after, maxW, rowH - labelH);
+            var x = pad;
+            var vy = y + labelH;
+            dc.drawText(x, vy, font, row.before, Graphics.TEXT_JUSTIFY_LEFT);
+            x += dc.getTextWidthInPixels(row.before, font);
+            dc.setColor(row.color, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(x, vy, font, row.live, Graphics.TEXT_JUSTIFY_LEFT);
+            x += dc.getTextWidthInPixels(row.live, font);
+            dc.setColor(fg, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(x, vy, font, row.after, Graphics.TEXT_JUSTIFY_LEFT);
         }
     }
 
@@ -332,6 +370,22 @@ class RandoPacerView extends WatchUi.DataField {
         dc.setColor(Graphics.COLOR_RED, Graphics.COLOR_TRANSPARENT);
         dc.fillCircle(xr, yr, 4);
 
+        // The rider's altitude, beside the dot (above it, or below it near the top).
+        var altText = Fmt.elev(Pacer.altAt(p, _pos));
+        var tw = dc.getTextWidthInPixels(altText, tiny);
+        var tx = xr + 8;
+        if (tx + tw > x0 + w) {
+            tx = xr - 8 - tw;
+        }
+        var ty = yr - th - 3;
+        if (ty < top) {
+            ty = yr + 7;
+        }
+        dc.setColor(bg, Graphics.COLOR_TRANSPARENT);
+        dc.fillRectangle(tx - 1, ty, tw + 2, th);
+        dc.setColor(fg, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(tx, ty, tiny, altText, Graphics.TEXT_JUSTIFY_LEFT);
+
         // Km at both ends of the window.
         dc.setColor(fg, Graphics.COLOR_TRANSPARENT);
         dc.drawText(x0, bottom, tiny, Fmt.dist(ws), Graphics.TEXT_JUSTIFY_LEFT);
@@ -341,62 +395,106 @@ class RandoPacerView extends WatchUi.DataField {
     // ---------------------------------------------------------------- content
 
     // Plan first, then what is happening: "target / now", "goal / estimate".
-    private function buildRows(p as Plan, a as Float, finished as Boolean) as Array<Array<String>> {
+    private function buildRows(p as Plan, a as Float, finished as Boolean, fg as Number, bg as Number) as Array<Row> {
         var start = _startTime as Time.Moment;
         var multiDay = p.targetTotal > 20 * 3600;
-        var rows = [] as Array<Array<String>>;
+        var good = bg == Graphics.COLOR_BLACK ? Graphics.COLOR_GREEN : Graphics.COLOR_DK_GREEN;
+        var bad = Graphics.COLOR_RED;
+        var rows = [] as Array<Row>;
 
         if (!finished) {
-            rows.add([t(:Target), Fmt.speedPair(Pacer.targetSpeed(p, _pos), _speed)]);
-            rows.add([t(:Effort), effortText(p)]);
+            rows.add(speedRow(p, fg, good, bad));
+            rows.add(effortRow(p, fg, good, bad));
         }
+        // Estimated finish: green when ahead of the plan, red when behind (same rule as the header).
         var finishGoal = start.add(new Time.Duration(p.targetTotal));
         var finishEst = start.add(new Time.Duration((p.targetTotal - a).toNumber()));
-        rows.add([t(:Finish), Fmt.clock(finishGoal, multiDay) + " / " + Fmt.clock(finishEst, false)]);
+        rows.add(new Row(t(:Finish), Fmt.clock(finishGoal, multiDay) + " / ", Fmt.clock(finishEst, false), "",
+            deltaColor(a, fg, bg)));
 
         if (!finished) {
             var here = Pacer.stopHere(p, _pos);
             var stopped = _speed == null || (_speed as Float) < 1.0;
+            var text = "";
+            var label = t(:NextStop);
             if (here >= 0 && stopped) {
-                var leave = a > 0 ? Fmt.clock(Time.now().add(new Time.Duration(a.toNumber())), multiDay) : t(:LeaveNow);
-                rows.add([t(:StopNow), leave]);
+                label = t(:StopNow);
+                text = a > 0 ? Fmt.clock(Time.now().add(new Time.Duration(a.toNumber())), multiDay) : t(:LeaveNow);
             } else {
                 var next = Pacer.nextStop(p, _pos);
-                if (next >= 0) {
-                    rows.add([t(:NextStop), stopName(p.stopType[next]) + " " + Fmt.duration(p.stopDur[next])
-                        + ", " + t(:In) + " " + Fmt.dist(p.stopPos[next] - _pos)]);
-                } else {
-                    rows.add([t(:NextStop), t(:NoStop)]);
-                }
+                text = next >= 0
+                    ? stopName(p.stopType[next]) + " " + Fmt.duration(p.stopDur[next]) + ", " + t(:In) + " "
+                        + Fmt.dist(p.stopPos[next] - _pos)
+                    : t(:NoStop);
             }
-            rows.add([t(:Remaining), Fmt.dist(p.totalDist - _pos) + ", D+ "
-                + Fmt.elev(p.totalGain() - Pacer.gainAt(p, _pos))]);
+            rows.add(new Row(label, text, "", "", fg));
+            rows.add(new Row(t(:Remaining), Fmt.dist(p.totalDist - _pos) + ", D+ "
+                + Fmt.elev(p.totalGain() - Pacer.gainAt(p, _pos)), "", "", fg));
         }
         return rows;
     }
 
+    // "18.2 / 17.6 km/h": the live speed is green above the target, red below,
+    // and stays in the normal colour within 2 % of it so that it does not flicker.
+    private function speedRow(p as Plan, fg as Number, good as Number, bad as Number) as Row {
+        var target = Pacer.targetSpeed(p, _pos);
+        var live = "--";
+        var color = fg;
+        var sp = _speed;
+        if (sp != null) {
+            live = Fmt.speedNum(sp);
+            if (target > 0.5 && sp > target * 1.02) {
+                color = good;
+            } else if (target > 0.5 && sp < target * 0.98) {
+                color = bad;
+            }
+        }
+        return new Row(t(:Target), Fmt.speedNum(target) + " / ", live, Fmt.speedUnit(), color);
+    }
+
     // Target effort for the current section, then the live value:
     // "Z2 121-141 / 135" (heart rate) or "Z2 150 / 142 W" (power, 3 s average).
-    private function effortText(p as Plan) as String {
+    // The live value is green in the target zone or below it, red above it.
+    private function effortRow(p as Plan, fg as Number, good as Number, bad as Number) as Row {
+        var label = t(:Effort);
         var watts = Pacer.targetPower(p, _pos);
         var hasFtp = _ftp > 0;
         var pct = hasFtp ? watts / _ftp : 0.0;
         if (_guidance == 1) {
             var zones = _hrZones;
             if (!hasFtp || zones == null || zones.size() < 6) {
-                return t(:NoFtp);
+                return new Row(label, t(:NoFtp), "", "", fg);
             }
             var z = Pacer.hrZone(pct);
             var lo = z == 1 ? zones[0] : zones[z - 1] + 1;
+            var hi = zones[z];
+            var range = "Z" + z + " " + lo + "-" + hi + " / ";
             var hr = _hr;
-            return "Z" + z + " " + lo + "-" + zones[z] + " / " + (hr != null ? hr : "--");
+            if (hr != null) {
+                return new Row(label, range, hr.toString(), "", hr <= hi ? good : bad);
+            }
+            return new Row(label, range, "--", "", fg);
         }
         if (watts < 10) {
-            return "--";
+            return new Row(label, "--", "", "", fg);
+        }
+        var zone = hasFtp ? Pacer.powerZone(pct) : 0;
+        var before = (hasFtp ? "Z" + zone + " " : "") + watts.format("%.0f") + " / ";
+        // Top of the target zone in watts; without an FTP, 10 % above the target.
+        var top = watts * 1.10;
+        if (hasFtp) {
+            var frac = Pacer.powerZoneTop(zone);
+            if (frac != null) {
+                top = frac * _ftp;
+            } else {
+                top = 100000.0;
+            }
         }
         var live = power3s();
-        var zone = hasFtp ? "Z" + Pacer.powerZone(pct) + " " : "";
-        return zone + watts.format("%.0f") + " / " + (live != null ? live : "--") + " W";
+        if (live != null) {
+            return new Row(label, before, live.toString(), " W", live <= top ? good : bad);
+        }
+        return new Row(label, before, "--", " W", fg);
     }
 
     // Average of the last 3 power readings, or null without a power meter.

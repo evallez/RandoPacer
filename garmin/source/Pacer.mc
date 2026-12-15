@@ -128,9 +128,20 @@ module Pacer {
         return p.segPower[segIndex(p, x)] / (1.0 + p.sensorCorr);
     }
 
+    // Upper bounds of the Coggan power zones 1-6, as fractions of FTP.
+    function powerBounds() as Array<Float> {
+        return [0.55, 0.75, 0.90, 1.05, 1.20, 1.50] as Array<Float>;
+    }
+
+    // Upper bound (fraction of FTP) of power zone z, or null for zone 7.
+    function powerZoneTop(z as Number) as Float? {
+        var bounds = powerBounds();
+        return z >= 1 && z <= bounds.size() ? bounds[z - 1] : null;
+    }
+
     // Coggan power zone (1-7) for a fraction of FTP.
     function powerZone(pct as Float) as Number {
-        var bounds = [0.55, 0.75, 0.90, 1.05, 1.20, 1.50];
+        var bounds = powerBounds();
         for (var i = 0; i < bounds.size(); i++) {
             if (pct < bounds[i]) {
                 return i + 1;
