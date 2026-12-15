@@ -110,6 +110,12 @@ test('code round trip and corruption detection', () => {
   assert.throws(() => decodePlan(broken));
   // Re-encoding the decoded integers gives the same code.
   assert.equal(encodePlan(dec), plan.code);
+  // Altitudes for the profile on the device (format v2).
+  assert.equal(dec.version, 2);
+  assert.ok(Math.abs(dec.startAlt - prof.ele[0]) <= 1, `startAlt=${dec.startAlt}`);
+  assert.ok(Math.abs(dec.segments.at(-1).alt - prof.ele.at(-1)) <= 1);
+  const mid = plan.segments[Math.floor(plan.segments.length / 2)];
+  assert.ok(Math.abs(dec.segments[Math.floor(plan.segments.length / 2)].alt - mid.eleEnd) <= 1);
 });
 
 test('a 1200 km brevet with sleep stops fits in the settings', () => {
@@ -151,9 +157,20 @@ test('power meter correction: shown in meter units, carried in the code', () => 
 
 test('golden code used by the Garmin data field tests (garmin/source/Tests.mc)', () => {
   const plan = {
-    totalDistance: 10000, targetTotal: 2400, sensorCorr: 0.1,
-    segments: [{ len: 4000, dt: 600, power: 200, gain: 40 }, { len: 6000, dt: 1200, power: 150, gain: 0 }],
+    totalDistance: 10000, targetTotal: 2400, sensorCorr: 0.1, startAlt: 100,
+    segments: [{ len: 4000, dt: 600, power: 200, gain: 40, alt: 140 }, { len: 6000, dt: 1200, power: 150, gain: 0, alt: 95 }],
     pauses: [{ pos: 4000, dur: 600, type: 'food' }],
   };
-  assert.equal(encodePlan(plan), 'UlABkE7gEgIBzAigH9gEyAEo8C6wCZYBAKAfCgAN');
+  assert.equal(encodePlan(plan), 'UlACkE7gEgIBzAjMCKAf2ATIAShQ8C6wCZYBAFmgHwoAiw==');
+  // The damaged variant used in Tests.mc is rejected.
+  assert.throws(() => decodePlan('UlACkE7gEgIBzAjMCKAf2ATIAShQ8C6wCZYBAFmgHwoAjw=='));
+});
+
+test('codes in format v1 (no altitudes) are still read', () => {
+  const dec = decodePlan('UlABkE7gEgIBzAigH9gEyAEo8C6wCZYBAKAfCgAN');
+  assert.equal(dec.version, 1);
+  assert.equal(dec.startAlt, null);
+  assert.equal(dec.segments[0].alt, undefined);
+  assert.equal(dec.segments[1].power, 150);
+  assert.equal(dec.pauses[0].pos, 4000);
 });

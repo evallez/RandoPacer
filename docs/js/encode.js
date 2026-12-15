@@ -1,18 +1,22 @@
 // Compact plan code pasted into the Connect IQ app settings.
 //
-// Format v1 (then standard base64):
-//   'R' 'P' version(=1)
+// Format v2 (then standard base64):
+//   'R' 'P' version(=2)
 //   varint totalDistance (m)   varint targetTotal (s)   varint nSeg   varint nPause
 //   varint sensorCorr (per mille + 1000; 1100 = the meter reads 10 % low)
 //   Powers below are model watts; the data field divides them by (1 + sensorCorr) for display.
-//   nSeg  × [varint length (m), varint movingTime (s), varint power (W), varint gain (m)]
+//   varint startAltitude (m + 1000)
+//   nSeg  × [varint length (m), varint movingTime (s), varint power (W), varint gain (m),
+//            zigzag altitude change (m, to the section's end)]
 //   nPause× [varint deltaPos (m, from previous pause), varint duration (min), byte type]
 //   byte checksum = sum of all previous bytes mod 256
-// Lengths, times and gains are deltas of rounded cumulative values, so rounding never drifts.
+// Lengths, times, gains and altitudes are deltas of rounded cumulative values, so rounding never drifts.
 // Unsigned LEB128 varints: 7 bits per byte, high bit = "more bytes follow".
+// Zigzag: 0, -1, 1, -2, 2… → 0, 1, 2, 3, 4…
+// Format v1 is v2 without startAltitude and without the altitude changes (no profile on the device).
 
 export const PAUSE_TYPES = ['food', 'sleep', 'other'];
-const VERSION = 1;
+const VERSION = 2;
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
 function pushVarint(out, value) {
@@ -24,6 +28,9 @@ function pushVarint(out, value) {
     out.push(byte);
   } while (v > 0);
 }
+
+const zigzag = d => (d >= 0 ? 2 * d : -2 * d - 1);
+const unzigzag = z => (z % 2 === 0 ? z / 2 : -(z + 1) / 2);
 
 export function toBase64(bytes) {
   let s = '';
@@ -50,7 +57,8 @@ export function fromBase64(str) {
 }
 
 /**
- * @param plan {totalDistance, targetTotal, segments: [{len, dt, power, gain}], pauses: [{pos, dur, type}]}
+ * @param plan {totalDistance, targetTotal, sensorCorr, startAlt,
+ *               segments: [{len, dt, power, gain, alt (altitude at the section's end)}], pauses: [{pos, dur, type}]}
  */
 export function encodePlan(plan) {
   const out = [0x52, 0x50, VERSION];
@@ -59,16 +67,20 @@ export function encodePlan(plan) {
   pushVarint(out, plan.segments.length);
   pushVarint(out, plan.pauses.length);
   pushVarint(out, Math.round((plan.sensorCorr || 0) * 1000) + 1000);
+  let rAlt = Math.max(-1000, Math.round(plan.startAlt ?? 0));
+  pushVarint(out, rAlt + 1000);
   let cumLen = 0, cumT = 0, cumGain = 0;
   let rLen = 0, rT = 0, rGain = 0;
   for (const s of plan.segments) {
     cumLen += s.len; cumT += s.dt; cumGain += s.gain;
     const nLen = Math.round(cumLen), nT = Math.round(cumT), nGain = Math.round(cumGain);
+    const nAlt = Math.max(-1000, Math.round(s.alt ?? rAlt));
     pushVarint(out, nLen - rLen);
     pushVarint(out, nT - rT);
     pushVarint(out, s.power);
     pushVarint(out, nGain - rGain);
-    rLen = nLen; rT = nT; rGain = nGain;
+    pushVarint(out, zigzag(nAlt - rAlt));
+    rLen = nLen; rT = nT; rGain = nGain; rAlt = nAlt;
   }
   let prev = 0;
   for (const p of plan.pauses) {
@@ -89,7 +101,8 @@ export function decodePlan(code) {
   const sum = bytes.slice(0, -1).reduce((a, b) => (a + b) % 256, 0);
   if (sum !== bytes[bytes.length - 1]) throw new Error('badChecksum');
   if (bytes[0] !== 0x52 || bytes[1] !== 0x50) throw new Error('badCode');
-  if (bytes[2] !== VERSION) throw new Error('badVersion');
+  const version = bytes[2];
+  if (version !== 1 && version !== 2) throw new Error('badVersion');
   let i = 3;
   const read = () => {
     let v = 0, mul = 1, byte;
@@ -106,8 +119,17 @@ export function decodePlan(code) {
   const nSeg = read();
   const nPause = read();
   const sensorCorr = (read() - 1000) / 1000;
+  let alt = version >= 2 ? read() - 1000 : null;
+  const startAlt = alt;
   const segments = [];
-  for (let k = 0; k < nSeg; k++) segments.push({ len: read(), dt: read(), power: read(), gain: read() });
+  for (let k = 0; k < nSeg; k++) {
+    const seg = { len: read(), dt: read(), power: read(), gain: read() };
+    if (version >= 2) {
+      alt += unzigzag(read());
+      seg.alt = alt;
+    }
+    segments.push(seg);
+  }
   const pauses = [];
   let pos = 0;
   for (let k = 0; k < nPause; k++) {
@@ -117,5 +139,5 @@ export function decodePlan(code) {
     pauses.push({ pos, dur, type });
   }
   if (i !== bytes.length - 1) throw new Error('badCode');
-  return { totalDistance, targetTotal, sensorCorr, segments, pauses };
+  return { version, totalDistance, targetTotal, sensorCorr, startAlt, segments, pauses };
 }
