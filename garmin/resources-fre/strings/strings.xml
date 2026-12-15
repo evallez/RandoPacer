@@ -15,10 +15,9 @@
     <string id="Ahead">AVANCE</string>
     <string id="Behind">RETARD</string>
     <string id="OnTime">À L'HEURE</string>
-    <string id="Target">Cible</string>
-    <string id="Effort">Effort</string>
-    <string id="Required">Moy. requise</string>
-    <string id="Finish">Arrivée est./obj.</string>
+    <string id="Target">Vitesse cible / actuelle</string>
+    <string id="Effort">Effort cible / actuel</string>
+    <string id="Finish">Arrivée objectif / estimée</string>
     <string id="NextStop">Prochaine pause</string>
     <string id="Remaining">Reste</string>
     <string id="Food">Ravito</string>

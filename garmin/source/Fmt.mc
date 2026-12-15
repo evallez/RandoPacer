@@ -23,9 +23,25 @@ module Fmt {
 
     // m/s → "27.4 km/h" (or mph)
     function speed(ms as Float) as String {
-        var stat = statute();
-        var v = stat ? ms * 2.236936 : ms * 3.6;
-        return v.format("%.1f") + (stat ? " mph" : " km/h");
+        return speedNum(ms) + speedUnit();
+    }
+
+    // Planned and live speed: "18.2 / 17.6 km/h"; "--" when the live speed is unknown.
+    function speedPair(target as Float, now as Float?) as String {
+        var live = "--";
+        if (now != null) {
+            live = speedNum(now);
+        }
+        return speedNum(target) + " / " + live + speedUnit();
+    }
+
+    // m/s → "27.4" in the device's unit
+    function speedNum(ms as Float) as String {
+        return (statute() ? ms * 2.236936 : ms * 3.6).format("%.1f");
+    }
+
+    function speedUnit() as String {
+        return statute() ? " mph" : " km/h";
     }
 
     // metres → "6200 m" (or feet)

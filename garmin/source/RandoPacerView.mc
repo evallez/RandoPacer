@@ -6,8 +6,8 @@ import Toybox.Time;
 import Toybox.UserProfile;
 import Toybox.WatchUi;
 
-// Full-page data field: ahead/behind the plan, targets, required average, finish time,
-// next stop and what is left, all on one screen.
+// Full-page data field: ahead/behind the plan, target and live speed and effort, finish time,
+// next stop, what is left and the profile of the coming kilometres, all on one screen.
 class RandoPacerView extends WatchUi.DataField {
 
     private var _plan as Plan?;
@@ -20,8 +20,10 @@ class RandoPacerView extends WatchUi.DataField {
     private var _pos as Float = 0.0;
     private var _elapsed as Number = 0;
     private var _speed as Float?;
-    private var _power as Number?;
     private var _hr as Number?;
+    // Last 3 power readings: the live power is shown as a 3 s average, like Garmin's "3s Power".
+    private var _pw as Array<Number?> = [null, null, null] as Array<Number?>;
+    private var _pwI as Number = 0;
 
     private var _s as Dictionary<Symbol, String> = {} as Dictionary<Symbol, String>;
 
@@ -36,7 +38,6 @@ class RandoPacerView extends WatchUi.DataField {
             :OnTime => Rez.Strings.OnTime,
             :Target => Rez.Strings.Target,
             :Effort => Rez.Strings.Effort,
-            :Required => Rez.Strings.Required,
             :Finish => Rez.Strings.Finish,
             :NextStop => Rez.Strings.NextStop,
             :Remaining => Rez.Strings.Remaining,
@@ -92,8 +93,9 @@ class RandoPacerView extends WatchUi.DataField {
     function compute(info as Activity.Info) as Void {
         _startTime = info.startTime;
         _speed = info.currentSpeed;
-        _power = info.currentPower;
         _hr = info.currentHeartRate;
+        _pw[_pwI] = info.currentPower;
+        _pwI = (_pwI + 1) % _pw.size();
 
         var pos = 0.0;
         var dist = info.elapsedDistance;
@@ -181,13 +183,13 @@ class RandoPacerView extends WatchUi.DataField {
         var fh = dc.getFontHeight(font);
         var small = Graphics.FONT_XTINY;
         var sh = dc.getFontHeight(small);
-        var showReq = h >= fh + sh + 4;
-        var y = showReq ? (h - fh - sh) / 2 : (h - fh) / 2;
+        var showSpeed = h >= fh + sh + 4;
+        var y = showSpeed ? (h - fh - sh) / 2 : (h - fh) / 2;
         dc.setColor(deltaColor(a, fg, bg), Graphics.COLOR_TRANSPARENT);
         dc.drawText(w / 2, y, font, Fmt.delta(a), Graphics.TEXT_JUSTIFY_CENTER);
-        if (showReq) {
+        if (showSpeed) {
             dc.setColor(fg, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(w / 2, y + fh, small, t(:Required) + " " + requiredText(p), Graphics.TEXT_JUSTIFY_CENTER);
+            dc.drawText(w / 2, y + fh, small, Fmt.speedPair(Pacer.targetSpeed(p, _pos), _speed), Graphics.TEXT_JUSTIFY_CENTER);
         }
     }
 
@@ -196,23 +198,28 @@ class RandoPacerView extends WatchUi.DataField {
         var labelFont = Graphics.FONT_XTINY;
         var labelH = dc.getFontHeight(labelFont);
         var bigFont = Graphics.FONT_LARGE;
-        var bigH = dc.getFontHeight(bigFont);
+        var headH = dc.getFontHeight(bigFont) + 2;
 
-        // Header: status word and the gap to the plan.
+        // Header on one line: status word on the left, gap to the plan on the right.
         var a = Pacer.ahead(p, _pos, _elapsed);
         var finished = _pos >= p.totalDist - 100;
         var status = finished ? t(:Finished) : (a >= 60 ? t(:Ahead) : (a <= -60 ? t(:Behind) : t(:OnTime)));
         dc.setColor(fg, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(w / 2, 2, labelFont, status, Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(pad, headH / 2, labelFont, status, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
         dc.setColor(deltaColor(a, fg, bg), Graphics.COLOR_TRANSPARENT);
-        dc.drawText(w / 2, 2 + labelH, bigFont, Fmt.delta(a), Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(w - pad, headH / 2, bigFont, Fmt.delta(a), Graphics.TEXT_JUSTIFY_RIGHT | Graphics.TEXT_JUSTIFY_VCENTER);
+
+        // Profile of the coming kilometres at the bottom (plans made since the planner added altitudes).
+        var profH = p.hasProfile() ? h * 28 / 100 : 0;
+        if (profH > 0) {
+            drawProfile(dc, fg, bg, pad, h - profH, w - 2 * pad, profH, p);
+        }
 
         // Rows: label above value.
         var rows = buildRows(p, a, finished);
-        var top = 2 + labelH + bigH + 2;
-        var rowH = (h - top) / rows.size();
+        var rowH = (h - headH - profH) / rows.size();
         for (var i = 0; i < rows.size(); i++) {
-            var y = top + i * rowH;
+            var y = headH + i * rowH;
             var row = rows[i];
             dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
             dc.drawLine(pad, y, w - pad, y);
@@ -223,21 +230,129 @@ class RandoPacerView extends WatchUi.DataField {
         }
     }
 
+    // Profile of the next kilometres: ridden part in blue, the rest in grey, stops as dashed lines
+    // with their initial, the rider as a red dot, and the km at both ends.
+    private function drawProfile(dc as Graphics.Dc, fg as Number, bg as Number, x0 as Number, y0 as Number,
+            w as Number, h as Number, p as Plan) as Void {
+        var n = w;
+        var total = p.totalDist.toFloat();
+        var span = Pacer.PROFILE_SPAN.toFloat();
+        if (span > total) {
+            span = total;
+        }
+        if (n < 2 || span <= 0) {
+            return;
+        }
+        // Window: starts a little behind the rider and stays inside the course.
+        var ws = _pos - span * 0.1;
+        if (ws + span > total) {
+            ws = total - span;
+        }
+        if (ws < 0) {
+            ws = 0.0;
+        }
+
+        // Altitude under each pixel column, walking the sections in order.
+        var alts = new Array<Float>[n];
+        var k = Pacer.segIndex(p, ws);
+        var last = p.segCount() - 1;
+        var lo = 0.0;
+        var hi = 0.0;
+        for (var i = 0; i < n; i++) {
+            var d = ws + span * i / (n - 1);
+            while (k < last && p.segEnd[k] < d) {
+                k += 1;
+            }
+            var alt = Pacer.altInSection(p, k, d);
+            alts[i] = alt;
+            if (i == 0 || alt < lo) {
+                lo = alt;
+            }
+            if (i == 0 || alt > hi) {
+                hi = alt;
+            }
+        }
+        // At least 200 m of height, so that a flat road looks flat.
+        if (hi - lo < 200) {
+            hi = lo + 200;
+        }
+
+        var dark = bg == Graphics.COLOR_BLACK;
+        var tiny = Graphics.FONT_XTINY;
+        var th = dc.getFontHeight(tiny);
+        var top = y0 + th + 2;      // room for the stop initials
+        var bottom = y0 + h - th;   // room for the km labels
+        var low = bottom - 5;       // lowest altitude: a little above the labels, so the dot never covers them
+        var scale = (low - top) / (hi - lo);
+        var xr = x0 + ((_pos - ws) / span * (n - 1)).toNumber();
+
+        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.drawLine(x0, y0, x0 + w, y0);
+
+        // Filled area.
+        var done = dark ? Graphics.COLOR_DK_BLUE : Graphics.COLOR_BLUE;
+        var ahead = dark ? Graphics.COLOR_DK_GRAY : Graphics.COLOR_LT_GRAY;
+        for (var i = 0; i < n; i++) {
+            var x = x0 + i;
+            dc.setColor(x <= xr ? done : ahead, Graphics.COLOR_TRANSPARENT);
+            dc.drawLine(x, low - ((alts[i] - lo) * scale).toNumber(), x, bottom);
+        }
+
+        // Outline.
+        dc.setColor(dark ? Graphics.COLOR_LT_GRAY : Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(2);
+        var py = low - ((alts[0] - lo) * scale).toNumber();
+        for (var i = 1; i < n; i++) {
+            var y = low - ((alts[i] - lo) * scale).toNumber();
+            dc.drawLine(x0 + i - 1, py, x0 + i, y);
+            py = y;
+        }
+        dc.setPenWidth(1);
+
+        // Stops in the window.
+        dc.setColor(fg, Graphics.COLOR_TRANSPARENT);
+        for (var s = 0; s < p.stopPos.size(); s++) {
+            var sp = p.stopPos[s];
+            if (sp >= ws && sp <= ws + span) {
+                var x = x0 + ((sp - ws) / span * (n - 1)).toNumber();
+                for (var y = top; y < bottom; y += 6) {
+                    dc.drawLine(x, y, x, y + 3);
+                }
+                var letter = stopName(p.stopType[s]).substring(0, 1);
+                if (letter != null) {
+                    dc.drawText(x, y0 + 1, tiny, letter, Graphics.TEXT_JUSTIFY_CENTER);
+                }
+            }
+        }
+
+        // The rider.
+        var yr = low - ((Pacer.altAt(p, _pos) - lo) * scale).toNumber();
+        dc.setColor(bg, Graphics.COLOR_TRANSPARENT);
+        dc.fillCircle(xr, yr, 6);
+        dc.setColor(Graphics.COLOR_RED, Graphics.COLOR_TRANSPARENT);
+        dc.fillCircle(xr, yr, 4);
+
+        // Km at both ends of the window.
+        dc.setColor(fg, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(x0, bottom, tiny, Fmt.dist(ws), Graphics.TEXT_JUSTIFY_LEFT);
+        dc.drawText(x0 + w, bottom, tiny, Fmt.dist(ws + span), Graphics.TEXT_JUSTIFY_RIGHT);
+    }
+
     // ---------------------------------------------------------------- content
 
+    // Plan first, then what is happening: "target / now", "goal / estimate".
     private function buildRows(p as Plan, a as Float, finished as Boolean) as Array<Array<String>> {
         var start = _startTime as Time.Moment;
         var multiDay = p.targetTotal > 20 * 3600;
         var rows = [] as Array<Array<String>>;
 
         if (!finished) {
-            rows.add([t(:Target), Fmt.speed(Pacer.targetSpeed(p, _pos))]);
+            rows.add([t(:Target), Fmt.speedPair(Pacer.targetSpeed(p, _pos), _speed)]);
             rows.add([t(:Effort), effortText(p)]);
-            rows.add([t(:Required), requiredText(p)]);
         }
-        var finishEst = start.add(new Time.Duration((p.targetTotal - a).toNumber()));
         var finishGoal = start.add(new Time.Duration(p.targetTotal));
-        rows.add([t(:Finish), Fmt.clock(finishEst, multiDay) + " / " + Fmt.clock(finishGoal, false)]);
+        var finishEst = start.add(new Time.Duration((p.targetTotal - a).toNumber()));
+        rows.add([t(:Finish), Fmt.clock(finishGoal, multiDay) + " / " + Fmt.clock(finishEst, false)]);
 
         if (!finished) {
             var here = Pacer.stopHere(p, _pos);
@@ -260,12 +375,8 @@ class RandoPacerView extends WatchUi.DataField {
         return rows;
     }
 
-    private function requiredText(p as Plan) as String {
-        var v = Pacer.requiredSpeed(p, _pos, _elapsed);
-        return v != null ? Fmt.speed(v) : "--";
-    }
-
-    // Target effort for the current section, with the live value in brackets.
+    // Target effort for the current section, then the live value:
+    // "Z2 121-141 / 135" (heart rate) or "Z2 150 / 142 W" (power, 3 s average).
     private function effortText(p as Plan) as String {
         var watts = Pacer.targetPower(p, _pos);
         var hasFtp = _ftp > 0;
@@ -277,23 +388,29 @@ class RandoPacerView extends WatchUi.DataField {
             }
             var z = Pacer.hrZone(pct);
             var lo = z == 1 ? zones[0] : zones[z - 1] + 1;
-            var hrText = "Z" + z + " " + lo + "-" + zones[z];
-            if (_hr != null) {
-                hrText += " (" + _hr + ")";
-            }
-            return hrText;
+            var hr = _hr;
+            return "Z" + z + " " + lo + "-" + zones[z] + " / " + (hr != null ? hr : "--");
         }
         if (watts < 10) {
             return "--";
         }
-        var text = watts.format("%.0f") + " W";
-        if (hasFtp) {
-            text += " Z" + Pacer.powerZone(pct);
+        var live = power3s();
+        var zone = hasFtp ? "Z" + Pacer.powerZone(pct) + " " : "";
+        return zone + watts.format("%.0f") + " / " + (live != null ? live : "--") + " W";
+    }
+
+    // Average of the last 3 power readings, or null without a power meter.
+    private function power3s() as Number? {
+        var sum = 0;
+        var count = 0;
+        for (var i = 0; i < _pw.size(); i++) {
+            var v = _pw[i];
+            if (v != null) {
+                sum += v;
+                count += 1;
+            }
         }
-        if (_power != null) {
-            text += " (" + _power + ")";
-        }
-        return text;
+        return count > 0 ? sum / count : null;
     }
 
     private function stopName(type as Number) as String {

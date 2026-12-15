@@ -1,15 +1,18 @@
 # RandoPacer : champ de données Garmin (Connect IQ)
 
-Le champ occupe une page entière du compteur. Il affiche :
-- l'avance ou le retard sur le plan (en vert ou en rouge) ;
-- la vitesse et l'effort cibles de la portion en cours, avec ta valeur actuelle entre parenthèses ;
-- la moyenne à tenir pour finir à l'heure ;
-- l'heure d'arrivée estimée et l'heure visée ;
-- la prochaine pause ;
-- la distance et le dénivelé restants.
+Le champ occupe une page entière du compteur. Il affiche, toujours dans l'ordre « plan / réalité » :
+- l'avance ou le retard sur le plan, sur une ligne (en vert ou en rouge) ;
+- la vitesse cible de la portion en cours / ta vitesse actuelle ;
+- l'effort cible / ton effort actuel : zone et plage cardiaque / ton cardio, ou zone et watts / ta puissance sur 3 s ;
+- l'heure d'arrivée visée / l'heure estimée ;
+- la prochaine pause (ravito, sommeil ou pause), sa durée et la distance jusqu'à elle ;
+- la distance et le dénivelé restants ;
+- en bas, le **profil des 50 prochains km** : partie déjà roulée en bleu, pauses en pointillés avec leur initiale,
+  ta position en point rouge. Il faut un code de plan fait avec le planificateur à partir du 15/12/2026
+  (les codes plus anciens restent acceptés, mais sans profil).
 
 À l'arrêt pendant une pause, il indique l'heure à laquelle repartir pour rester dans le plan.
-Si on le met dans une petite case, il n'affiche que l'écart et la moyenne requise.
+Si on le met dans une petite case, il n'affiche que l'écart et la vitesse cible / actuelle.
 
 Appareil visé pour l'instant : **Edge Explore 2** (`edgeexplore2`). D'autres Edge suivront.
 
@@ -21,8 +24,8 @@ Visual Studio Code, l'extension **Monkey C** (Garmin), le **Connect IQ SDK Manag
 Dans VS Code : **File → Open Folder…** et choisis le dossier `garmin` du dépôt.
 
 ## Lancer les tests
-`Ctrl+Maj+P` puis **Monkey C: Run Tests**, appareil **Edge Explore 2**. Les trois tests (lecture du code du plan, codes abîmés,
-calcul de l'avance) doivent passer.
+`Ctrl+Maj+P` puis **Monkey C: Run Tests**, appareil **Edge Explore 2**. Les quatre tests (lecture du code du plan, codes de
+l'ancien format, codes abîmés, calculs) doivent passer.
 
 ## Essayer dans le simulateur
 1. Ouvre un fichier `.mc` du dossier `source`, puis **Run → Run Without Debugging** (`Ctrl+F5`), appareil

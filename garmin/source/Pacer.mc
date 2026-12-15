@@ -6,6 +6,9 @@ module Pacer {
     // A stop counts as reached this far before its planned position (the rider may stop a bit early).
     const STOP_TOLERANCE = 300;
 
+    // Length of course shown by the profile on the device (m).
+    const PROFILE_SPAN = 50000;
+
     // Index of the section containing position x.
     function segIndex(p as Plan, x as Float) as Number {
         var lo = 0;
@@ -50,6 +53,26 @@ module Pacer {
         return cumulativeAt(p, p.segGain, x);
     }
 
+    // Altitude (m) at position x, linear within a section. Only for plans with a profile.
+    function altAt(p as Plan, x as Float) as Float {
+        return altInSection(p, segIndex(p, x), x);
+    }
+
+    // Altitude at x, knowing x lies in section k (lets the profile walk the sections in order).
+    function altInSection(p as Plan, k as Number, x as Float) as Float {
+        var d0 = segStart(p, k);
+        var a0 = k > 0 ? p.segAlt[k - 1] : p.startAlt;
+        var len = p.segEnd[k] - d0;
+        var f = len > 0 ? (x - d0) / len : 1.0;
+        if (f < 0) {
+            f = 0.0;
+        }
+        if (f > 1) {
+            f = 1.0;
+        }
+        return a0 + f * (p.segAlt[k] - a0);
+    }
+
     // Duration of the stops already reached at position x.
     function stopsReached(p as Plan, x as Float) as Number {
         var sum = 0;
@@ -69,17 +92,6 @@ module Pacer {
     // Seconds ahead of the plan (negative = behind).
     function ahead(p as Plan, x as Float, elapsed as Number) as Float {
         return plannedAt(p, x) - elapsed;
-    }
-
-    // Average speed (m/s) needed on the rest of the course to finish on target, or null if no time is left.
-    function requiredSpeed(p as Plan, x as Float, elapsed as Number) as Float? {
-        var stopsLeft = p.totalStops() - stopsReached(p, x);
-        var timeLeft = p.targetTotal - elapsed - stopsLeft;
-        var distLeft = p.totalDist - x;
-        if (timeLeft <= 0) {
-            return null;
-        }
-        return distLeft / timeLeft.toFloat();
     }
 
     // Index of the next stop not reached yet, or -1.

@@ -75,20 +75,23 @@ Pendant la course, elle indique en permanence l'avance ou le retard sur le plan.
 - Le temps se compte à l'horloge réelle depuis le départ, parce que l'objectif est un temps total, pauses comprises.
 
 ### 4.3 Écran (une seule page)
+Chaque ligne donne d'abord le plan, puis la réalité.
+
 | Ligne | Contenu |
 |---|---|
-| Écart | `+12:40 EN AVANCE`, en vert ; en rouge en cas de retard |
-| Cible de la portion | vitesse du plan à cet endroit |
-| Effort | puissance cible (W) et zone, **ou** zone cardiaque cible |
-| Moyenne requise | vitesse moyenne à tenir sur le reste du parcours (recalculée en direct) |
-| Arrivée estimée / objectif | heures d'arrivée |
-| Prochaine pause | km, distance restante jusqu'à elle, durée, heure d'arrivée prévue |
-| Marge sur les pauses | minutes d'avance qu'on peut ajouter aux pauses |
+| Écart (une ligne) | `EN AVANCE +12 min`, en vert ; en rouge en cas de retard |
+| Vitesse cible / actuelle | vitesse du plan à cet endroit / vitesse du moment |
+| Effort cible / actuel | zone et plage cardiaque / cardio, **ou** zone et watts / puissance moyenne sur 3 s |
+| Arrivée objectif / estimée | heures d'arrivée |
+| Prochaine pause | type (ravito, sommeil, pause), durée, distance jusqu'à elle ; pendant la pause : heure à laquelle repartir |
 | Reste | distance et dénivelé positif restants |
+| Profil | les 50 prochains km (un peu de déjà roulé à gauche), pauses en pointillés, position en point rouge |
+
+La « moyenne requise jusqu'à l'arrivée » a été retirée après le premier essai au simulateur (15/12/2026) :
+peu parlante en montagne, et l'écart avec le plan dit déjà l'essentiel.
 
 ### 4.4 Calculs pendant la course
 - **Écart** = temps prévu par le plan à la position actuelle − temps réellement écoulé.
-- **Moyenne requise** = distance restante ÷ (temps total restant − pauses restantes).
 - **Arrivée estimée** = maintenant + temps prévu par le plan pour le reste du parcours.
 - **Zone cardiaque cible** : obtenue en convertissant le % de FTP de la portion, avec les zones du profil Garmin. Par défaut : moins de 55 % → Z1, 56–75 % → Z2, 76–90 % → Z3, 91–105 % → Z4, plus de 105 % → Z5.
   *Ce n'est qu'une approximation, et le cardio dérive au fil des longues épreuves.*

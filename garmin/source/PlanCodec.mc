@@ -13,6 +13,9 @@ class Plan {
     var segGain as Array<Number> = [] as Array<Number>;
     // Per section: model power (W).
     var segPower as Array<Number> = [] as Array<Number>;
+    // Altitude (m) at the start and at the end of each section. Empty for v1 codes: no profile.
+    var startAlt as Number = 0;
+    var segAlt as Array<Number> = [] as Array<Number>;
     // Stops: position (m), duration (s), type (0 food, 1 sleep, 2 other).
     var stopPos as Array<Number> = [] as Array<Number>;
     var stopDur as Array<Number> = [] as Array<Number>;
@@ -28,6 +31,10 @@ class Plan {
     function totalGain() as Number {
         var n = segGain.size();
         return n > 0 ? segGain[n - 1] : 0;
+    }
+
+    function hasProfile() as Boolean {
+        return segAlt.size() > 0;
     }
 
     function totalStops() as Number {
@@ -85,7 +92,8 @@ class PlanReader {
     }
 }
 
-// Format v1 — see docs/js/encode.js in the repository (the planner writes it).
+// Formats v1 and v2 — see docs/js/encode.js in the repository (the planner writes them).
+// v2 adds the altitudes used to draw the profile.
 module PlanCodec {
 
     // Returns a Plan, or the String "empty" / "bad".
@@ -105,7 +113,8 @@ module PlanCodec {
         for (var i = 0; i < n - 1; i++) {
             sum = (sum + (bytes[i] as Number)) % 256;
         }
-        if (sum != bytes[n - 1] || bytes[0] != 0x52 || bytes[1] != 0x50 || bytes[2] != 1) {
+        var version = bytes[2] as Number;
+        if (sum != bytes[n - 1] || bytes[0] != 0x52 || bytes[1] != 0x50 || version < 1 || version > 2) {
             return "bad";
         }
 
@@ -116,6 +125,9 @@ module PlanCodec {
         var nSeg = r.varint();
         var nStop = r.varint();
         p.sensorCorr = (r.varint() - 1000) / 1000.0;
+        var withAlt = version >= 2;
+        var alt = withAlt ? r.varint() - 1000 : 0;
+        p.startAlt = alt;
         if (r.bad || nSeg < 1 || nSeg > 2000 || nStop > 500) {
             return "bad";
         }
@@ -124,6 +136,7 @@ module PlanCodec {
         var segTime = new Array<Number>[nSeg];
         var segGain = new Array<Number>[nSeg];
         var segPower = new Array<Number>[nSeg];
+        var segAlt = new Array<Number>[withAlt ? nSeg : 0];
         var d = 0;
         var t = 0;
         var g = 0;
@@ -135,6 +148,12 @@ module PlanCodec {
             segEnd[k] = d;
             segTime[k] = t;
             segGain[k] = g;
+            if (withAlt) {
+                // Zigzag: 0, 1, 2, 3, 4… → 0, -1, 1, -2, 2…
+                var z = r.varint();
+                alt += z % 2 == 0 ? z / 2 : -(z + 1) / 2;
+                segAlt[k] = alt;
+            }
         }
 
         var stopPos = new Array<Number>[nStop];
@@ -155,6 +174,7 @@ module PlanCodec {
         p.segTime = segTime;
         p.segGain = segGain;
         p.segPower = segPower;
+        p.segAlt = segAlt;
         p.stopPos = stopPos;
         p.stopDur = stopDur;
         p.stopType = stopType;

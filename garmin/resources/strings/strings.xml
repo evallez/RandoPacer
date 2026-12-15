@@ -15,10 +15,9 @@
     <string id="Ahead">AHEAD</string>
     <string id="Behind">BEHIND</string>
     <string id="OnTime">ON TIME</string>
-    <string id="Target">Target</string>
-    <string id="Effort">Effort</string>
-    <string id="Required">Required avg</string>
-    <string id="Finish">Finish est./goal</string>
+    <string id="Target">Speed target / now</string>
+    <string id="Effort">Effort target / now</string>
+    <string id="Finish">Finish goal / estimate</string>
     <string id="NextStop">Next stop</string>
     <string id="Remaining">Remaining</string>
     <string id="Food">Food</string>
