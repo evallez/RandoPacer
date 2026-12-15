@@ -102,6 +102,19 @@ export function renderCharts(container, d) {
     }
   }
 
+  // --- Cutoffs: solid lines coloured by the plan's margin, labelled at the bottom --
+  let lastCutX = -Infinity;
+  for (const c of d.cutoffs || []) {
+    const px = x(c.pos);
+    el('line', { x1: px, x2: px, y1: ELE_TOP - 4, y2: ELE_H - ELE_BOTTOM, class: `cut cut-${c.status}` }, svgE);
+    el('line', { x1: px, x2: px, y1: SPEED_TOP, y2: SPEED_H - SPEED_BOTTOM, class: `cut cut-${c.status}` }, svgS);
+    if (px - lastCutX > 110) {
+      const anchor = px > W - M.right - 60 ? 'end' : px < M.left + 60 ? 'start' : 'middle';
+      el('text', { x: px + (anchor === 'end' ? -4 : anchor === 'start' ? 4 : 0), y: ELE_H - ELE_BOTTOM - 6, class: 'cut-label', 'text-anchor': anchor }, svgE).textContent = c.label;
+      lastCutX = px;
+    }
+  }
+
   // --- Crosshair + tooltip ----------------------------------------------
   const crossE = el('line', { y1: ELE_TOP - 4, y2: ELE_H - ELE_BOTTOM, class: 'cross', visibility: 'hidden' }, svgE);
   const crossS = el('line', { y1: SPEED_TOP, y2: SPEED_H - SPEED_BOTTOM, class: 'cross', visibility: 'hidden' }, svgS);
@@ -124,6 +137,10 @@ export function renderCharts(container, d) {
   if (d.pauses.length) {
     const sw = document.createElement('span'); sw.className = 'swatch-ref';
     legend.append(sw, t('pauseLegend'));
+  }
+  if (d.cutoffs && d.cutoffs.length) {
+    const sw = document.createElement('span'); sw.className = 'swatch-cut';
+    legend.append(sw, t('cutLegend'));
   }
   titleE.append(legend);
   const titleS = document.createElement('div');

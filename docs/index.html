@@ -55,6 +55,43 @@
       </fieldset>
 
       <fieldset>
+        <legend data-i18n="sCutoffs"></legend>
+        <label class="field"><span data-i18n="cutMode"></span>
+          <select id="cutMode">
+            <option value="none" data-i18n="cutNone"></option>
+            <option value="acp" data-i18n="cutAcp"></option>
+            <option value="custom" data-i18n="cutCustom"></option>
+          </select>
+        </label>
+        <div id="cutFields" hidden>
+          <label class="field" id="acpDistField"><span data-i18n="acpDist"></span>
+            <select id="acpDist">
+              <option value="200">200 km</option>
+              <option value="300">300 km</option>
+              <option value="400">400 km</option>
+              <option value="600">600 km</option>
+              <option value="1000">1000 km</option>
+              <option value="1200" data-i18n="acp1200"></option>
+            </select>
+          </label>
+          <label class="field" id="cutInputField"><span data-i18n="cutInput"></span>
+            <select id="cutInput">
+              <option value="clock" data-i18n="cutClock"></option>
+              <option value="elapsed" data-i18n="cutElapsed"></option>
+            </select>
+          </label>
+          <p id="cutHint" class="hint"></p>
+          <div id="cutRows" class="cut-list"></div>
+          <div id="acpFinish" class="cut-finish" hidden>
+            <div id="acpFinishText" class="hint"></div>
+            <div id="acpFinishStatus" class="cut-status"></div>
+          </div>
+          <button type="button" id="addCut" class="btn btn-secondary" data-i18n="addCut"></button>
+          <p class="hint" data-i18n="marginHint"></p>
+        </div>
+      </fieldset>
+
+      <fieldset>
         <legend data-i18n="sRider"></legend>
         <div class="grid2">
           <label class="field"><span data-i18n="riderKg"></span><input type="number" id="riderKg" min="30" max="200" step="0.5" inputmode="decimal"></label>
@@ -107,6 +144,7 @@
         <h2 data-i18n="sSummary"></h2>
         <div id="tiles" class="tiles"></div>
         <p id="tooEasy" class="hint" data-i18n="tooEasy" hidden></p>
+        <ul id="cutWarn" class="warn-list" hidden></ul>
 
         <h2 data-i18n="sCharts"></h2>
         <div id="charts" class="charts"></div>
