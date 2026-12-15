@@ -91,6 +91,11 @@ Pendant la course, elle indique en permanence l'avance ou le retard sur le plan.
 - **Parcours gardé** : le tracé est enregistré avec la course (points arrondis à 0,1 m près, en écarts successifs),
   et la page rouvre le dernier parcours à la visite suivante. Recharger le même GPX retrouve la course déjà
   enregistrée.
+- **Nouveau parcours** : en chargeant un GPX inconnu, la page garde le cycliste (poids, FTP, correction du capteur)
+  et remet le reste à zéro : départ, objectif, pauses, barrières. Vélo + bagages, position, sacoches, stratégie,
+  fatigue et nuit repartent des **réglages de départ** du cycliste (bouton « Utiliser les réglages actuels comme
+  réglages de départ »), sinon des valeurs par défaut de la page. Un GPX déjà enregistré rouvre sa dernière version,
+  avec un message qui le signale. Si la planif à l'écran n'est pas enregistrée, la page demande avant de la remplacer.
 - **Où** : dans le navigateur (IndexedDB), sur l'appareil. La synchronisation de Chrome ne transporte pas ces données.
   Pour passer d'un appareil à l'autre ou garder une copie : **exporter** un fichier (une version, une course ou
   tout), par exemple dans Google Drive, puis **importer** ce fichier. L'import n'écrase rien : une version déjà là
