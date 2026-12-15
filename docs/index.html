@@ -16,6 +16,19 @@
     <button type="button" id="langBtn" class="lang-btn">EN</button>
   </header>
 
+  <div class="planbar">
+    <div class="planbar-info">
+      <span class="planbar-label" data-i18n="planLabel"></span>
+      <strong id="planName"></strong>
+      <span id="planState" class="plan-state"></span>
+    </div>
+    <div class="planbar-actions">
+      <button type="button" id="saveBtn" class="btn" data-i18n="save"></button>
+      <button type="button" id="saveAsBtn" class="btn btn-secondary" data-i18n="saveAs"></button>
+      <button type="button" id="libBtn" class="btn btn-secondary"><span data-i18n="library"></span><span id="libCount"></span></button>
+    </div>
+  </div>
+
   <main class="layout">
     <form id="settings" class="panel" onsubmit="return false">
       <fieldset>
@@ -175,6 +188,45 @@
   </main>
 
   <footer class="foot" data-i18n="footer"></footer>
+
+  <dialog id="saveDlg" class="dlg">
+    <form id="saveForm" method="dialog">
+      <h2 data-i18n="saveTitle"></h2>
+      <label class="field" id="saveCourseField"><span data-i18n="saveCourse"></span><input type="text" id="saveCourse" maxlength="60"></label>
+      <p id="saveCourseText" class="course-info"></p>
+      <label class="field"><span data-i18n="saveVersion"></span><input type="text" id="saveVersion" maxlength="60" required></label>
+      <div class="dlg-actions">
+        <button type="button" id="saveCancel" class="btn btn-secondary" data-i18n="cancel"></button>
+        <button type="submit" class="btn" data-i18n="save"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="libDlg" class="dlg dlg-wide">
+    <div class="dlg-head">
+      <h2 data-i18n="library"></h2>
+      <button type="button" id="libClose" class="icon-btn" aria-label="×">×</button>
+    </div>
+    <p class="hint" data-i18n="libHint"></p>
+    <div class="lib-actions">
+      <label class="file-pick">
+        <input type="file" id="importFile" accept=".json,application/json,text/plain">
+        <span class="btn btn-secondary" data-i18n="libImport"></span>
+      </label>
+      <button type="button" id="exportAll" class="btn btn-secondary" data-i18n="libExportAll"></button>
+    </div>
+    <div id="libList"></div>
+  </dialog>
+
+  <dialog id="cmpDlg" class="dlg dlg-wide">
+    <div class="dlg-head">
+      <h2 id="cmpTitle"></h2>
+      <button type="button" id="cmpClose" class="icon-btn" aria-label="×">×</button>
+    </div>
+    <div class="table-scroll"><table id="cmpTable" class="cmp-table"></table></div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" hidden></div>
   <script type="module" src="js/app.js"></script>
 </body>
 </html>

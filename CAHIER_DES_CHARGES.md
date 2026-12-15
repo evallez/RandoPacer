@@ -82,6 +82,23 @@ Pendant la course, elle indique en permanence l'avance ou le retard sur le plan.
   sa position et ses heures d'ouverture et de fermeture en minutes depuis le départ). Sans barrière, le code reste
   au format v2, lu aussi par les anciennes versions de l'app.
 
+### 3.5 Mes planifs (sauvegarde)
+- **Rangement** : par course (le parcours GPX) puis par version (tous les réglages : objectif, pauses, barrières,
+  cycliste, stratégie). Une barre en haut de la page indique la planif ouverte et si elle a été modifiée depuis son
+  enregistrement.
+- **Actions** : Enregistrer (met à jour la version ouverte), Nouvelle version, et dans « Mes planifs » : ouvrir,
+  renommer, dupliquer, exporter, supprimer une version ; renommer, exporter, supprimer une course.
+- **Parcours gardé** : le tracé est enregistré avec la course (points arrondis à 0,1 m près, en écarts successifs),
+  et la page rouvre le dernier parcours à la visite suivante. Recharger le même GPX retrouve la course déjà
+  enregistrée.
+- **Où** : dans le navigateur (IndexedDB), sur l'appareil. La synchronisation de Chrome ne transporte pas ces données.
+  Pour passer d'un appareil à l'autre ou garder une copie : **exporter** un fichier (une version, une course ou
+  tout), par exemple dans Google Drive, puis **importer** ce fichier. L'import n'écrase rien : une version déjà là
+  est ignorée, une version modifiée depuis est ajoutée à côté avec « (importée) ».
+- **Comparer** 2 ou 3 versions d'une même course : départ, temps visé, arrivée, roulage, pauses, vitesse et
+  puissance moyennes, intensité, plus petite marge, réglages qui diffèrent, heures aux pauses et aux barrières.
+- Plus tard, peut-être : enregistrement dans Google Drive avec un compte Google, pour une synchronisation automatique.
+
 ## 4. Champ de données (Edge)
 
 ### 4.1 Réglages de l'app

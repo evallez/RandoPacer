@@ -4,6 +4,11 @@ import { buildPlan } from './plan.js';
 import { DEFAULTS } from './solver.js';
 import { renderCharts } from './chart.js';
 import { acpTimes } from './acp.js';
+import {
+  packTrack, unpackTrack, trackHash, stableJSON, newId, nextVersionName, makeBundle, readBundle, planImport,
+  fileSlug, comparePoints,
+} from './library.js';
+import * as store from './store.js';
 import { t, setLang, getLang, detectLang, applyStatic } from './i18n.js';
 import * as F from './format.js';
 
@@ -15,7 +20,7 @@ const CDA = { tops: 0.40, hoods: 0.34, drops: 0.30, aero: 0.26 };
 const BAGS_CDA = 0.03;
 
 const $ = id => document.getElementById(id);
-let course = null; // {name, profile}
+let course = null; // {name, profile, track (packed points), hash}
 let lastPlan = null;
 
 // ---------- settings ----------------------------------------------------
@@ -62,6 +67,12 @@ function loadSettings() {
   try {
     saved = JSON.parse(localStorage.getItem(STORE_KEY) ?? (BETA ? localStorage.getItem(MAIN_KEY) : null)) || {};
   } catch { /* ignore */ }
+  applySettings(saved);
+}
+
+/** Puts settings (as readSettings returns them) into the form. */
+function applySettings(saved) {
+  saved = JSON.parse(JSON.stringify(saved || {}));
   for (const [id, f] of Object.entries(FIELDS)) {
     const v = id in saved ? saved[id] : (typeof f.def === 'function' ? f.def() : f.def);
     const input = $(id);
@@ -70,6 +81,21 @@ function loadSettings() {
   pauses = Array.isArray(saved.pauses) ? saved.pauses : [];
   cutoffs = Array.isArray(saved.cutoffs) ? saved.cutoffs : [];
   cutInputMode = $('cutInput').value;
+}
+
+/** Saved settings as the form would give them back (older saves may lack newer fields). */
+function normalizeSettings(saved) {
+  const v = {};
+  for (const [id, f] of Object.entries(FIELDS)) {
+    const x = id in saved ? saved[id] : (typeof f.def === 'function' ? f.def() : f.def);
+    if (f.type === 'bool') v[id] = !!x;
+    else if (f.type === 'num') v[id] = parseFloat(x) || 0;
+    else if (f.type === 'numOrEmpty') v[id] = x === '' || x == null ? '' : (parseFloat(x) || '');
+    else v[id] = String(x);
+  }
+  v.pauses = Array.isArray(saved.pauses) ? saved.pauses : [];
+  v.cutoffs = Array.isArray(saved.cutoffs) ? saved.cutoffs : [];
+  return v;
 }
 
 function readSettings() {
@@ -87,7 +113,7 @@ function readSettings() {
   return v;
 }
 
-function toPlanSettings(v) {
+function toPlanSettings(v, profile = course.profile) {
   const cda = (v.position === 'custom' ? v.cdaCustom : CDA[v.position] ?? CDA.hoods) + (v.bags ? BAGS_CDA : 0);
   const startMs = Date.parse(v.start) || Date.now();
   return {
@@ -108,7 +134,7 @@ function toPlanSettings(v) {
     pauses: v.pauses.map(p => ({
       km: parseFloat(p.km), durMin: (parseFloat(p.h) || 0) * 60 + (parseFloat(p.m) || 0), type: p.type, name: p.name,
     })),
-    cutoffs: planCutoffs(v, startMs),
+    cutoffs: planCutoffs(v, startMs, profile.total),
   };
 }
 
@@ -141,18 +167,19 @@ function setCutMinutes(c, which, mode, startMs, min) {
   }
 }
 
-const isFinishKm = km => !!course && km * 1000 >= course.profile.total - 1000;
+const atFinish = (km, total) => km * 1000 >= total - 1000;
+const isFinishKm = km => !!course && atFinish(km, course.profile.total);
 
 /** Cutoffs for the plan: minutes after the planned start; ACP mode adds the finish. */
-function planCutoffs(v, startMs) {
-  if (v.cutMode === 'none' || !course) return [];
+function planCutoffs(v, startMs, total) {
+  if (v.cutMode === 'none') return [];
   const out = [];
-  cutoffs.forEach((c, row) => {
+  v.cutoffs.forEach((c, row) => {
     const km = parseFloat(c.km);
     if (!Number.isFinite(km) || km <= 0) return;
     const marginMin = parseFloat(c.margin) || 0;
     if (v.cutMode === 'acp') {
-      if (isFinishKm(km)) return; // the finish is added below
+      if (atFinish(km, total)) return; // the finish is added below
       const { open, close } = acpTimes(km, +v.acpDist);
       out.push({ row, km, name: c.name, openMin: open, closeMin: close, marginMin });
     } else {
@@ -162,7 +189,7 @@ function planCutoffs(v, startMs) {
     }
   });
   if (v.cutMode === 'acp') {
-    const totalKm = course.profile.total / 1000;
+    const totalKm = total / 1000;
     const { open, close } = acpTimes(totalKm, +v.acpDist, true);
     out.push({ row: 'finish', km: totalKm, name: '', openMin: open, closeMin: close, marginMin: 0, finish: true });
   }
@@ -406,20 +433,41 @@ async function loadFile(file) {
   try {
     const text = await file.text();
     const gpx = parseGPX(text);
-    course = { name: gpx.name || file.name.replace(/\.gpx$/i, ''), profile: buildProfile(gpx.points) };
-    $('courseInfo').textContent = t('courseInfo', {
-      dist: F.km(course.profile.total), gain: F.meters(course.profile.gain), name: course.name,
-    });
-    $('courseInfo').hidden = false;
+    setCourse({ name: gpx.name || file.name.replace(/\.gpx$/i, ''), track: packTrack(gpx.points) });
+    // The same course may be saved already: new versions go with it.
+    const known = lib.courses.find(c => c.hash === course.hash);
+    work = { courseId: known ? known.id : null, versionId: null };
+    savedJSON = null;
+    if (known) toast(t('courseKnown', { name: known.name }));
     renderCuts();
     update();
+    saveWork();
   } catch (e) {
     course = null;
+    work = { courseId: null, versionId: null };
+    savedJSON = null;
     $('courseInfo').hidden = true;
     const key = { noPoints: 'errNoPoints', noElevation: 'errNoElevation' }[e.code] || 'errRead';
     showError(t(key));
     renderResults(null);
+    renderPlanBar();
+    saveWork();
   }
+}
+
+/** The course to plan, from its packed track (points rounded the same way whether loaded or saved). */
+function setCourse({ name, track }) {
+  const profile = buildProfile(unpackTrack(track));
+  course = { name, track, hash: trackHash(track), profile };
+  showCourseInfo();
+}
+
+function showCourseInfo() {
+  $('courseInfo').hidden = !course;
+  if (!course) return;
+  $('courseInfo').textContent = t('courseInfo', {
+    dist: F.km(course.profile.total), gain: F.meters(course.profile.gain), name: course.name,
+  });
 }
 
 // ---------- results -------------------------------------------------------
@@ -432,6 +480,7 @@ function update() {
   $('customCda').hidden = v.position !== 'custom';
   $('fatigueFields').hidden = !v.fatigueOn;
   $('nightFields').hidden = !v.nightOn;
+  renderPlanBar();
   if (!course) { renderResults(null); return; }
   const s = toPlanSettings(v);
   const plan = buildPlan(course.profile, s);
@@ -577,10 +626,10 @@ function renderCutResults(plan, s, multiDay, tiles) {
   }
 }
 
-function marginSpan(sec) {
+function marginSpan(sec, withWord = true) {
   const span = document.createElement('span');
   span.className = `m-${marginStatus(sec)}`;
-  span.textContent = t('rowMargin', { margin: signedDuration(sec) });
+  span.textContent = withWord ? t('rowMargin', { margin: signedDuration(sec) }) : signedDuration(sec);
   return span;
 }
 
@@ -623,6 +672,499 @@ function renderTable(plan, s, multiDay) {
   }
 }
 
+// ---------- saved plans -----------------------------------------------------
+// A course (the track) holds versions (the settings). The plan on screen may be one of them,
+// changed or not since it was saved, or not saved at all.
+
+let lib = { courses: [], versions: [] };
+let work = { courseId: null, versionId: null };
+let savedJSON = null; // the open version's settings, to tell when the form differs from them
+
+const byId = (list, id) => list.find(x => x.id === id);
+const currentJSON = () => stableJSON(normalizeSettings(readSettings()));
+
+async function refreshLib() {
+  try {
+    const [courses, versions] = await Promise.all([store.allCourses(), store.allVersions()]);
+    lib = { courses, versions };
+  } catch { lib = { courses: [], versions: [] }; }
+}
+
+/** Keeps the course on screen and which version it is, for the next visit. */
+async function saveWork() {
+  try {
+    await store.setState('work', course ? { name: course.name, track: course.track, ...work } : { ...work });
+  } catch { /* nothing kept: the page still works */ }
+}
+
+async function restoreWork() {
+  await refreshLib();
+  let w = null;
+  try { w = await store.getState('work'); } catch { /* none */ }
+  if (w && w.track && !course) {
+    try {
+      setCourse({ name: w.name, track: w.track });
+      const ver = byId(lib.versions, w.versionId);
+      work = {
+        courseId: byId(lib.courses, w.courseId) ? w.courseId : null,
+        versionId: ver && ver.courseId === w.courseId ? ver.id : null,
+      };
+      savedJSON = work.versionId ? stableJSON(normalizeSettings(ver.settings)) : null;
+      renderCuts();
+      update();
+    } catch { course = null; }
+  }
+  renderPlanBar();
+}
+
+const isDirty = () => !!course && (!work.versionId || currentJSON() !== savedJSON);
+
+function renderPlanBar() {
+  const c = byId(lib.courses, work.courseId);
+  const ver = byId(lib.versions, work.versionId);
+  const dirty = isDirty();
+  let name, state = '';
+  if (!course) name = t('planNone');
+  else if (ver) {
+    name = `${c ? c.name : course.name} › ${ver.name}`;
+    state = dirty ? t('planDirty') : t('planSaved');
+  } else {
+    name = c ? c.name : course.name;
+    state = t('planUnsaved');
+  }
+  $('planName').textContent = name;
+  $('planState').textContent = state;
+  $('planState').className = `plan-state ${dirty ? 'm-warn' : 'm-good'}`;
+  $('saveBtn').disabled = !course || (!!ver && !dirty);
+  $('saveAsBtn').disabled = !course;
+  $('libCount').textContent = lib.versions.length ? ` (${lib.versions.length})` : '';
+}
+
+function toast(msg, bad = false) {
+  const el = $('toast');
+  // Above an open window, which sits on top of the page.
+  const dialogs = document.querySelectorAll('dialog[open]');
+  const host = dialogs.length ? dialogs[dialogs.length - 1] : document.body;
+  if (el.parentNode !== host) host.append(el);
+  el.textContent = msg;
+  el.className = `toast${bad ? ' toast-bad' : ''}`;
+  el.hidden = false;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => { el.hidden = true; }, bad ? 6000 : 3000);
+}
+
+/** Runs a storage step; tells the rider when the browser refuses (private browsing…). */
+async function stored(fn) {
+  try { await fn(); return true; } catch (e) { console.error(e); toast(t('storeError'), true); return false; }
+}
+
+/** What the library shows for a version: arrival, average power, smallest margin. */
+function summaryOf(v, profile = course.profile) {
+  const s = toPlanSettings(v, profile);
+  const plan = buildPlan(profile, s);
+  if (!plan.ok) return { error: plan.error, startMs: s.startMs };
+  const cuts = plan.cutoffs || [];
+  return {
+    startMs: s.startMs,
+    arrivalMs: plan.arrivalMs,
+    total: plan.sim.total,
+    power: Math.round(plan.avgPower * plan.meterFactor),
+    minMargin: cuts.length ? Math.min(...cuts.map(x => x.margin)) : null,
+  };
+}
+
+async function onSave() {
+  if (!course) return;
+  const ver = byId(lib.versions, work.versionId);
+  if (!ver) { openSaveDialog(); return; }
+  const v = normalizeSettings(readSettings());
+  const now = Date.now();
+  const c = byId(lib.courses, ver.courseId);
+  const ok = await stored(() => store.put({
+    courses: c ? [{ ...c, updated: now }] : [],
+    versions: [{ ...ver, settings: v, summary: summaryOf(v), updated: now }],
+  }));
+  if (!ok) return;
+  savedJSON = stableJSON(v);
+  await refreshLib();
+  renderPlanBar();
+  toast(t('saved'));
+}
+
+function openSaveDialog() {
+  if (!course) return;
+  const c = byId(lib.courses, work.courseId);
+  $('saveCourseField').hidden = !!c;
+  $('saveCourse').required = !c;
+  $('saveCourse').value = course.name || '';
+  $('saveCourseText').hidden = !c;
+  $('saveCourseText').textContent = c ? t('saveInCourse', { name: c.name }) : '';
+  const names = c ? lib.versions.filter(x => x.courseId === c.id).map(x => x.name) : [];
+  $('saveVersion').value = nextVersionName(names, t('versionDefault', { n: '{n}' }));
+  $('saveDlg').showModal();
+  $('saveVersion').select();
+}
+
+async function onSaveSubmit(e) {
+  e.preventDefault();
+  const now = Date.now();
+  let c = byId(lib.courses, work.courseId);
+  c = c ? { ...c, updated: now } : {
+    id: newId(), name: $('saveCourse').value.trim() || course.name, hash: course.hash, track: course.track,
+    total: course.profile.total, gain: course.profile.gain, created: now, updated: now,
+  };
+  const v = normalizeSettings(readSettings());
+  const ver = {
+    id: newId(), courseId: c.id, name: $('saveVersion').value.trim() || t('versionDefault', { n: 1 }),
+    settings: v, summary: summaryOf(v), created: now, updated: now,
+  };
+  if (!(await stored(() => store.put({ courses: [c], versions: [ver] })))) return;
+  store.keep();
+  work = { courseId: c.id, versionId: ver.id };
+  savedJSON = stableJSON(v);
+  course.name = c.name;
+  showCourseInfo();
+  await refreshLib();
+  saveWork();
+  renderPlanBar();
+  $('saveDlg').close();
+  toast(t('saved'));
+}
+
+async function openVersion(id) {
+  const ver = byId(lib.versions, id);
+  const c = ver && byId(lib.courses, ver.courseId);
+  if (!c) return;
+  if (isDirty() && !confirm(t('confirmDiscard'))) return;
+  applySettings(ver.settings);
+  setCourse({ name: c.name, track: c.track });
+  work = { courseId: c.id, versionId: ver.id };
+  savedJSON = stableJSON(normalizeSettings(ver.settings));
+  showError(null);
+  renderPauses();
+  renderCuts();
+  update();
+  saveWork();
+  $('libDlg').close();
+}
+
+// ----- library window
+
+function download(name, data) {
+  const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+const today = () => new Date().toISOString().slice(0, 10);
+
+function exportCourse(c, versions) {
+  const name = versions.length === 1 ? `${fileSlug(c.name)}-${fileSlug(versions[0].name)}` : fileSlug(c.name);
+  download(`RandoPacer-${name}.json`, makeBundle([c], versions));
+}
+
+async function importFile(file) {
+  let incoming = null;
+  try { incoming = readBundle(JSON.parse(await file.text())); } catch { incoming = null; }
+  if (!incoming) { toast(t('importBad'), true); return; }
+  await refreshLib();
+  const res = planImport(lib.courses, lib.versions, incoming, { suffix: t('importedSuffix') });
+  if (!(await stored(() => store.put(res)))) return;
+  store.keep();
+  await refreshLib();
+  // The course on screen may be one of those imported.
+  if (course && !work.courseId) {
+    const known = lib.courses.find(c => c.hash === course.hash);
+    if (known) { work.courseId = known.id; saveWork(); }
+  }
+  renderLib();
+  renderPlanBar();
+  toast(t('importDone', { added: res.added, same: res.same }));
+}
+
+function dateText(ms) {
+  return new Date(ms).toLocaleString(getLang() === 'fr' ? 'fr-FR' : 'en-GB',
+    { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+function summaryText(sum) {
+  if (!sum) return '';
+  if (sum.error) return t('sumError');
+  const multiDay = sum.total > 20 * 3600 || new Date(sum.arrivalMs).getDate() !== new Date(sum.startMs).getDate();
+  const parts = [t('sumArrival', { time: F.clock(sum.arrivalMs, multiDay) }), `${F.num(sum.power)} W`];
+  if (sum.minMargin != null) parts.push(t('sumMargin', { m: signedDuration(sum.minMargin) }));
+  return parts.join(' · ');
+}
+
+function button(label, cls, onClick) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = cls;
+  b.textContent = label;
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+/** "⋯" menu of secondary actions. */
+function menu(items) {
+  const d = document.createElement('details');
+  d.className = 'menu';
+  const sum = document.createElement('summary');
+  sum.textContent = '⋯';
+  sum.setAttribute('aria-label', t('more'));
+  sum.title = t('more');
+  const list = document.createElement('div');
+  list.className = 'menu-list';
+  for (const [label, fn, danger] of items) {
+    list.append(button(label, danger ? 'menu-item danger' : 'menu-item', () => { d.open = false; fn(); }));
+  }
+  d.append(sum, list);
+  return d;
+}
+
+async function afterChange() {
+  await refreshLib();
+  if (!byId(lib.versions, work.versionId)) { work.versionId = null; savedJSON = null; }
+  if (!byId(lib.courses, work.courseId)) work.courseId = null;
+  const c = byId(lib.courses, work.courseId);
+  if (c && course) { course.name = c.name; showCourseInfo(); }
+  saveWork();
+  renderLib();
+  renderPlanBar();
+}
+
+function renderLib() {
+  const list = $('libList');
+  list.textContent = '';
+  $('exportAll').disabled = !lib.courses.length;
+  if (!lib.courses.length) {
+    const p = document.createElement('p');
+    p.className = 'lib-empty';
+    p.textContent = t('libEmpty');
+    list.append(p);
+    return;
+  }
+  const courses = [...lib.courses].sort((a, b) => b.updated - a.updated);
+  for (const c of courses) {
+    const versions = lib.versions.filter(v => v.courseId === c.id).sort((a, b) => a.created - b.created);
+    const sec = document.createElement('section');
+    sec.className = 'lib-course';
+
+    const head = document.createElement('div');
+    head.className = 'lib-head';
+    const title = document.createElement('div');
+    const strong = document.createElement('strong');
+    strong.textContent = c.name;
+    const info = document.createElement('div');
+    info.className = 'hint';
+    info.textContent = `${F.km(c.total)} · D+ ${F.meters(c.gain)} · ${t(versions.length > 1 ? 'nVersions' : 'oneVersion', { n: versions.length })}`;
+    title.append(strong, info);
+    head.append(title, menu([
+      [t('rename'), async () => {
+        const name = prompt(t('promptRename'), c.name);
+        if (name && name.trim()) { await stored(() => store.put({ courses: [{ ...c, name: name.trim(), updated: Date.now() }] })); afterChange(); }
+      }],
+      [t('exportFile'), () => exportCourse(c, versions)],
+      [t('delete'), async () => {
+        if (!confirm(t('confirmDelCourse', { name: c.name, n: versions.length }))) return;
+        await stored(() => store.deleteCourse(c.id));
+        afterChange();
+      }, true],
+    ]));
+    sec.append(head);
+
+    const ul = document.createElement('ul');
+    ul.className = 'lib-versions';
+    const picked = new Set();
+    const cmp = button('', 'btn btn-secondary', () => compareVersions(c, versions.filter(v => picked.has(v.id))));
+    const syncCompare = () => {
+      cmp.textContent = t('compareBtn', { n: picked.size });
+      cmp.disabled = picked.size < 2;
+      ul.querySelectorAll('input[type=checkbox]').forEach(box => { box.disabled = !box.checked && picked.size >= 3; });
+    };
+    for (const v of versions) {
+      const li = document.createElement('li');
+      li.className = `lib-version${v.id === work.versionId ? ' current' : ''}`;
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.setAttribute('aria-label', t('comparePick', { name: v.name }));
+      box.addEventListener('change', () => { if (box.checked) picked.add(v.id); else picked.delete(v.id); syncCompare(); });
+      const main = document.createElement('div');
+      main.className = 'lib-vmain';
+      const nm = document.createElement('div');
+      nm.className = 'lib-vname';
+      nm.textContent = v.name;
+      if (v.id === work.versionId) {
+        const tag = document.createElement('span');
+        tag.className = 'tag';
+        tag.textContent = t('openedTag');
+        nm.append(' ', tag);
+      }
+      const sum = document.createElement('div');
+      sum.className = 'hint';
+      sum.textContent = summaryText(v.summary);
+      const when = document.createElement('div');
+      when.className = 'hint small';
+      when.textContent = t('updatedOn', { date: dateText(v.updated) });
+      main.append(nm, sum, when);
+      li.append(box, main, button(t('open'), 'btn btn-small', () => openVersion(v.id)), menu([
+        [t('rename'), async () => {
+          const name = prompt(t('promptRename'), v.name);
+          if (name && name.trim()) { await stored(() => store.put({ versions: [{ ...v, name: name.trim(), updated: Date.now() }] })); afterChange(); }
+        }],
+        [t('duplicate'), async () => {
+          const now = Date.now();
+          await stored(() => store.put({ versions: [{ ...v, id: newId(), name: v.name + t('copySuffix'), created: now, updated: now }] }));
+          afterChange();
+        }],
+        [t('exportFile'), () => exportCourse(c, [v])],
+        [t('delete'), async () => {
+          if (!confirm(t('confirmDelVersion', { name: v.name }))) return;
+          await stored(() => store.deleteVersion(v.id));
+          afterChange();
+        }, true],
+      ]));
+      ul.append(li);
+    }
+    sec.append(ul);
+    if (versions.length >= 2) {
+      const foot = document.createElement('div');
+      foot.className = 'lib-compare';
+      const hint = document.createElement('span');
+      hint.className = 'hint';
+      hint.textContent = t('compareHint');
+      foot.append(cmp, hint);
+      sec.append(foot);
+      syncCompare();
+    }
+    list.append(sec);
+  }
+}
+
+async function openLibrary() {
+  await refreshLib();
+  renderLib();
+  $('libDlg').showModal();
+}
+
+// ----- comparison
+
+const SETTING_ROWS = [
+  ['position', v => t(`pos${v.position[0].toUpperCase()}${v.position.slice(1)}`) + (v.position === 'custom' ? ` ${F.num(v.cdaCustom, 2)}` : '')],
+  ['bags', v => t(v.bags ? 'yes' : 'no')],
+  ['riderKg', v => F.num(v.riderKg, 1)],
+  ['bikeKg', v => F.num(v.bikeKg, 1)],
+  ['ftp', v => (v.ftp ? `${v.ftp} W` : '—')],
+  ['sensorCorr', v => `${v.sensorCorr} %`],
+  ['climbBoost', v => `${v.climbBoost} %`],
+  ['vmax', v => `${v.vmax} km/h`],
+  ['fatigue', v => (v.fatigueOn ? `${t('yes')} · ${v.fatiguePer24h} %` : t('no'))],
+  ['night', v => (v.nightOn ? `${t('yes')} · ${v.nightReduction} % · ${v.vmaxNight} km/h` : t('no'))],
+];
+
+function compareVersions(c, versions) {
+  const profile = buildProfile(unpackTrack(c.track));
+  const cols = versions.map(ver => {
+    const v = normalizeSettings(ver.settings);
+    const s = toPlanSettings(v, profile);
+    const plan = buildPlan(profile, s);
+    return { ver, v, s, plan: plan.ok ? plan : null };
+  });
+  const multiDay = cols.some(x => x.plan && (x.plan.sim.total > 20 * 3600 ||
+    new Date(x.plan.arrivalMs).getDate() !== new Date(x.s.startMs).getDate()));
+  const clock = (x, sec) => F.clock(x.s.startMs + sec * 1000, multiDay);
+
+  const table = $('cmpTable');
+  table.textContent = '';
+  const row = (label, cells, cls) => {
+    const tr = document.createElement('tr');
+    if (cls) tr.className = cls;
+    const th = document.createElement('th');
+    th.scope = 'row';
+    th.textContent = label;
+    tr.append(th);
+    for (const cell of cells) {
+      const td = document.createElement('td');
+      if (cell instanceof Node) td.append(cell); else td.textContent = cell ?? '—';
+      tr.append(td);
+    }
+    table.append(tr);
+  };
+  const section = label => {
+    const tr = document.createElement('tr');
+    tr.className = 'cmp-section';
+    const th = document.createElement('th');
+    th.colSpan = cols.length + 1;
+    th.textContent = label;
+    tr.append(th);
+    table.append(tr);
+  };
+  const ok = fn => cols.map(x => (x.plan ? fn(x) : null));
+
+  const head = document.createElement('tr');
+  head.append(document.createElement('th'));
+  for (const x of cols) {
+    const th = document.createElement('th');
+    th.scope = 'col';
+    th.textContent = x.ver.name;
+    head.append(th);
+  }
+  const thead = document.createElement('thead');
+  thead.append(head);
+  table.append(thead);
+
+  section(t('sSummary'));
+  row(t('cmpStart'), cols.map(x => F.clock(x.s.startMs, true)));
+  row(t('cmpGoal'), cols.map(x => F.duration(x.s.targetSec)));
+  row(t('arrival'), cols.map(x => (x.plan ? F.clock(x.plan.arrivalMs, multiDay) : t('cmpError'))));
+  row(t('moving'), ok(x => F.duration(x.plan.sim.moving)));
+  row(t('pauseTime'), ok(x => F.duration(x.plan.pauseTotal)));
+  row(t('avgSpeed'), ok(x => `${F.num(profile.total / x.plan.sim.moving * 3.6, 1)} km/h`));
+  row(t('avgPower'), ok(x => `${F.num(x.plan.avgPower * x.plan.meterFactor)} W`));
+  row(t('intensity'), ok(x => (x.plan.verdict ? `${F.num(x.plan.intensity * 100)} % · ${t(x.plan.verdict)}` : '—')));
+  if (cols.some(x => x.plan && x.plan.cutoffs.length)) {
+    row(t('tileMargin'), ok(x => {
+      if (!x.plan.cutoffs.length) return '—';
+      const worst = x.plan.cutoffs.reduce((a, b) => (b.margin < a.margin ? b : a));
+      return marginSpan(worst.margin, false);
+    }));
+  }
+
+  const differing = SETTING_ROWS.filter(([, fmt]) => new Set(cols.map(x => fmt(x.v))).size > 1);
+  if (differing.length) {
+    section(t('cmpSettings'));
+    for (const [key, fmt] of differing) row(t(key), cols.map(x => fmt(x.v)));
+  }
+
+  const points = comparePoints(cols.map(x => x.plan));
+  if (points.length) {
+    section(t('cmpPoints'));
+    for (const p of points) {
+      const first = p.cells.find(Boolean);
+      let label;
+      if (p.kind === 'pause') label = `${t('cutKm')} ${kmText(p.pos)} · ${first.pause.name || t(first.pause.type)}`;
+      else if (first.cutoff.finish) label = t('rowFinish');
+      else label = `${t('cutKm')} ${kmText(p.pos)} · ${first.cutoff.name || t('cutLegend')}`;
+      row(label, p.cells.map((r, i) => {
+        if (!r) return '—';
+        const x = cols[i];
+        if (p.kind === 'pause') return t('cmpPause', { arr: clock(x, r.t), leave: clock(x, r.tLeave), dur: F.duration(r.pause.dur) });
+        const frag = document.createDocumentFragment();
+        frag.append(`${clock(x, r.cutoff.t)} · `, marginSpan(r.cutoff.margin));
+        return frag;
+      }), p.kind === 'cutoff' ? 'cmp-cutoff' : '');
+    }
+  }
+
+  $('cmpTitle').textContent = t('cmpTitle', { name: c.name });
+  $('cmpDlg').showModal();
+}
+
 // ---------- language --------------------------------------------------------
 
 function applyLang(l) {
@@ -631,14 +1173,12 @@ function applyLang(l) {
   applyStatic();
   $('langBtn').textContent = getLang() === 'fr' ? 'EN' : 'FR';
   $('langBtn').setAttribute('aria-label', getLang() === 'fr' ? 'English' : 'Français');
-  if (course) {
-    $('courseInfo').textContent = t('courseInfo', {
-      dist: F.km(course.profile.total), gain: F.meters(course.profile.gain), name: course.name,
-    });
-  }
+  showCourseInfo();
   renderPauses();
   renderCuts();
   update();
+  renderPlanBar();
+  if ($('libDlg').open) renderLib();
 }
 
 // ---------- init ------------------------------------------------------------
@@ -652,6 +1192,7 @@ function init() {
   }
   loadSettings();
   applyLang(detectLang());
+  restoreWork();
   const own = e => e.target.closest('#pauseRows, #cutRows');
   $('settings').addEventListener('input', e => { if (!own(e)) schedule(); });
   $('settings').addEventListener('change', e => { if (!own(e)) schedule(); });
@@ -663,6 +1204,19 @@ function init() {
   $('addCut').addEventListener('click', addCut);
   $('gpx').addEventListener('change', e => { if (e.target.files[0]) loadFile(e.target.files[0]); });
   $('addPause').addEventListener('click', addPause);
+  $('saveBtn').addEventListener('click', onSave);
+  $('saveAsBtn').addEventListener('click', openSaveDialog);
+  $('libBtn').addEventListener('click', openLibrary);
+  $('saveForm').addEventListener('submit', onSaveSubmit);
+  $('saveCancel').addEventListener('click', () => $('saveDlg').close());
+  $('libClose').addEventListener('click', () => $('libDlg').close());
+  $('cmpClose').addEventListener('click', () => $('cmpDlg').close());
+  $('exportAll').addEventListener('click', () => download(`RandoPacer-${t('fileAll')}-${today()}.json`, makeBundle(lib.courses, lib.versions)));
+  $('importFile').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) importFile(f); });
+  // Close the menus when clicking elsewhere.
+  document.addEventListener('click', e => {
+    document.querySelectorAll('details.menu[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; });
+  });
   $('langBtn').addEventListener('click', () => applyLang(getLang() === 'fr' ? 'en' : 'fr'));
   $('copyBtn').addEventListener('click', async () => {
     const code = $('code').value;
@@ -675,7 +1229,8 @@ function init() {
   document.addEventListener('drop', e => {
     e.preventDefault();
     const f = e.dataTransfer.files[0];
-    if (f) loadFile(f);
+    if (f && /\.json$/i.test(f.name)) importFile(f);
+    else if (f) loadFile(f);
   });
   let lastW = 0;
   window.addEventListener('resize', () => {
