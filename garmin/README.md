@@ -30,8 +30,9 @@ calcul de l'avance) doivent passer.
    français : **Settings → Language**).
 2. Dans le simulateur : **File → Edit Persistent Storage → Edit Application.Properties data**, colle le code du plan
    (copié depuis le planificateur) dans `planCode`, renseigne `ftp`, puis valide.
-3. Pour simuler une sortie : **Simulation → FIT Data → Simulate Data** (données inventées), **puis seulement**
-   **Data Fields → Timer → Start Activity**. Dans cet ordre, sinon la distance reste à zéro.
+3. Pour simuler une sortie : **Simulation → Activity Data**, puis le bouton lecture ▶ en bas à gauche de cette
+   fenêtre (données inventées, ou un fichier `.fit`/`.gpx` d'une vraie sortie avec la source « FIT/GPX Playable File »),
+   **puis seulement** **Data Fields → Timer → Start Activity**. Dans cet ordre, sinon la distance reste à zéro.
 
 ## Installer sur l'Edge Explore 2 (essais)
 1. Colle le code du plan comme valeur par défaut de `planCode` dans `resources/settings/properties.xml`
