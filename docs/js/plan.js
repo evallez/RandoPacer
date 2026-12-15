@@ -31,7 +31,9 @@ export function buildPlan(profile, s) {
     totalDistance: profile.total,
     targetTotal: s.targetSec,
     sensorCorr: s.sensorCorr || 0,
-    segments: segments.map((g, k) => ({ len: g.len, dt: rows[k].dt, power: rows[k].power, gain: g.gain })),
+    // Altitudes let the data field draw the profile ahead.
+    startAlt: segments[0].eleStart,
+    segments: segments.map((g, k) => ({ len: g.len, dt: rows[k].dt, power: rows[k].power, gain: g.gain, alt: g.eleEnd })),
     pauses: pauses.map(p => ({ pos: p.pos, dur: p.dur, type: p.type })),
   };
   const code = encodePlan(plan);

@@ -110,6 +110,12 @@ test('code round trip and corruption detection', () => {
   assert.throws(() => decodePlan(broken));
   // Re-encoding the decoded integers gives the same code.
   assert.equal(encodePlan(dec), plan.code);
+  // Altitudes for the profile on the device (format v2).
+  assert.equal(dec.version, 2);
+  assert.ok(Math.abs(dec.startAlt - prof.ele[0]) <= 1, `startAlt=${dec.startAlt}`);
+  assert.ok(Math.abs(dec.segments.at(-1).alt - prof.ele.at(-1)) <= 1);
+  const mid = plan.segments[Math.floor(plan.segments.length / 2)];
+  assert.ok(Math.abs(dec.segments[Math.floor(plan.segments.length / 2)].alt - mid.eleEnd) <= 1);
 });
 
 test('a 1200 km brevet with sleep stops fits in the settings', () => {
@@ -147,4 +153,13 @@ test('power meter correction: shown in meter units, carried in the code', () => 
   assert.equal(decodePlan(ref.code).sensorCorr, 0);
   const neg = buildPlan(prof, { ...s, sensorCorr: -0.05 });
   assert.equal(decodePlan(neg.code).sensorCorr, -0.05);
+});
+
+test('codes in format v1 (no altitudes) are still read', () => {
+  const dec = decodePlan('UlABkE7gEgIBzAigH9gEyAEo8C6wCZYBAKAfCgAN');
+  assert.equal(dec.version, 1);
+  assert.equal(dec.startAlt, null);
+  assert.equal(dec.segments[0].alt, undefined);
+  assert.equal(dec.segments[1].power, 150);
+  assert.equal(dec.pauses[0].pos, 4000);
 });
