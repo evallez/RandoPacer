@@ -24,8 +24,8 @@ Visual Studio Code, l'extension **Monkey C** (Garmin), le **Connect IQ SDK Manag
 Dans VS Code : **File → Open Folder…** et choisis le dossier `garmin` du dépôt.
 
 ## Lancer les tests
-`Ctrl+Maj+P` puis **Monkey C: Run Tests**, appareil **Edge Explore 2**. Les quatre tests (lecture du code du plan, codes de
-l'ancien format, codes abîmés, calculs) doivent passer.
+`Ctrl+Maj+P` puis **Monkey C: Run Tests**, appareil **Edge Explore 2**. Les cinq tests (lecture du code du plan, codes de
+l'ancien format, codes abîmés, calculs, barrières horaires) doivent passer.
 
 ## Essayer dans le simulateur
 1. Ouvre un fichier `.mc` du dossier `source`, puis **Run → Run Without Debugging** (`Ctrl+F5`), appareil

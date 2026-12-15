@@ -7,7 +7,10 @@ import { acpTimes } from './acp.js';
 import { t, setLang, getLang, detectLang, applyStatic } from './i18n.js';
 import * as F from './format.js';
 
-const STORE_KEY = 'randopacer.settings.v1';
+const MAIN_KEY = 'randopacer.settings.v1';
+// A test copy of the page (in a beta/ folder) keeps its own settings, starting from the main page's.
+const BETA = /\/beta\//.test(location.pathname);
+const STORE_KEY = BETA ? 'randopacer.settings.beta' : MAIN_KEY;
 const CDA = { tops: 0.40, hoods: 0.34, drops: 0.30, aero: 0.26 };
 const BAGS_CDA = 0.03;
 
@@ -56,7 +59,9 @@ let cutInputMode = 'clock';
 
 function loadSettings() {
   let saved = {};
-  try { saved = JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch { /* ignore */ }
+  try {
+    saved = JSON.parse(localStorage.getItem(STORE_KEY) ?? (BETA ? localStorage.getItem(MAIN_KEY) : null)) || {};
+  } catch { /* ignore */ }
   for (const [id, f] of Object.entries(FIELDS)) {
     const v = id in saved ? saved[id] : (typeof f.def === 'function' ? f.def() : f.def);
     const input = $(id);
@@ -639,6 +644,12 @@ function applyLang(l) {
 // ---------- init ------------------------------------------------------------
 
 function init() {
+  if (BETA) {
+    const badge = document.createElement('span');
+    badge.className = 'beta';
+    badge.textContent = 'bêta';
+    document.querySelector('h1').append(' ', badge);
+  }
   loadSettings();
   applyLang(detectLang());
   const own = e => e.target.closest('#pauseRows, #cutRows');

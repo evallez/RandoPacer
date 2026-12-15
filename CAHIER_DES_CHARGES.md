@@ -28,6 +28,7 @@ Pendant la course, elle indique en permanence l'avance ou le retard sur le plan.
 - **Date et heure de départ** : servent à calculer les heures de nuit.
 - **Temps total visé**, pauses comprises.
 - **Pauses** : une liste de pauses, chacune avec un point kilométrique, une durée et un nom (ravito, sommeil…).
+- **Barrières horaires** (facultatives), voir § 3.4.
 - **Cycliste** : poids. La FTP est facultative ; elle sert seulement à vérifier si l'objectif est réaliste.
 - **Correction du capteur de puissance (%)** : par défaut 0. Pour un capteur qui ne mesure qu'une jambe et lit trop bas, on indique de combien (par exemple +10 %).
   Le modèle physique reste en watts réels. Les puissances cibles sont affichées dans les unités du capteur, comme la FTP du cycliste. La correction est transmise au compteur dans le code du plan.
@@ -62,6 +63,25 @@ Pendant la course, elle indique en permanence l'avance ou le retard sur le plan.
 - **Code du plan**, à copier.
 - Plus tard : une feuille de route à imprimer.
 
+### 3.4 Barrières horaires
+- **Deux façons de les saisir**, au choix :
+  - **Brevet ACP** : on choisit la distance (200, 300, 400, 600, 1000 ou 1200 km) et on ajoute les contrôles par leur
+    point kilométrique. Les heures d'ouverture et de fermeture sont calculées selon le règlement ACP : vitesses
+    d'ouverture de 34 à 26 km/h et de fermeture de 15 à 13,3 km/h selon la tranche de distance, règle française
+    « km/20 + 1 h » pour les contrôles à moins de 60 km, arrivée fermée au délai du brevet (13 h 30, 20 h, 27 h,
+    40 h, 75 h, 90 h). Le contrôle d'arrivée est ajouté automatiquement.
+  - **Barrières de l'organisateur** : point kilométrique, nom, heure de fermeture et heure d'ouverture facultative,
+    en heure de la journée ou en temps depuis le départ (au choix).
+- **Marge visée** : un curseur par barrière. Sans marge, la barrière sert seulement d'avertissement. Avec une marge,
+  le plan prévoit d'y passer au plus tard à « fermeture − marge » : l'effort est avancé avant la barrière et réduit
+  après, sans changer le temps total. Si c'est impossible, un message l'indique.
+- **Affichage** : marge prévue à chaque barrière (verte à partir de 30 min, orange en dessous, rouge en cas de
+  retard), avertissement si l'on arrive avant l'ouverture, lignes verticales sur les graphiques, lignes dans le
+  tableau des passages, et la plus petite marge du parcours dans le résumé.
+- **Code du plan** : format v3 seulement s'il y a des barrières (heure de départ prévue, puis pour chaque barrière
+  sa position et ses heures d'ouverture et de fermeture en minutes depuis le départ). Sans barrière, le code reste
+  au format v2, lu aussi par les anciennes versions de l'app.
+
 ## 4. Champ de données (Edge)
 
 ### 4.1 Réglages de l'app
@@ -83,9 +103,10 @@ Chaque ligne donne d'abord le plan, puis la réalité.
 | Vitesse cible / actuelle | vitesse du plan à cet endroit / vitesse du moment |
 | Effort cible / actuel | zone et plage cardiaque / cardio, **ou** zone et watts / puissance moyenne sur 3 s |
 | Arrivée objectif / estimée | heures d'arrivée |
-| Prochaine pause | type (ravito, sommeil, pause), durée, distance jusqu'à elle ; pendant la pause : heure à laquelle repartir |
+| Prochaine pause | sur une ligne : type (ravito, sommeil, pause), durée et distance jusqu'à elle ; pendant la pause : heure à laquelle repartir |
+| Barrière (si le plan en a) | sous la pause : distance jusqu'à la prochaine barrière et marge estimée (`+1h25`, verte, orange sous 30 min, rouge en retard), ou son heure d'ouverture si l'on arrive trop tôt ; pendant une pause : `Repartir : plan / limite`, la limite étant l'heure de départ au plus tard pour passer la barrière suivante |
 | Reste | distance et dénivelé positif restants |
-| Profil | les 50 prochains km (un peu de déjà roulé à gauche), pauses en pointillés, position en point rouge |
+| Profil | les 50 prochains km (un peu de déjà roulé à gauche), pauses en pointillés, barrières en traits orange, position en point rouge |
 
 La « moyenne requise jusqu'à l'arrivée » a été retirée après le premier essai au simulateur (15/12/2026) :
 peu parlante en montagne, et l'écart avec le plan dit déjà l'essentiel.
@@ -95,6 +116,9 @@ peu parlante en montagne, et l'écart avec le plan dit déjà l'essentiel.
 - **Arrivée estimée** = maintenant + temps prévu par le plan pour le reste du parcours.
 - **Zone cardiaque cible** : obtenue en convertissant le % de FTP de la portion, avec les zones du profil Garmin. Par défaut : moins de 55 % → Z1, 56–75 % → Z2, 76–90 % → Z3, 91–105 % → Z4, plus de 105 % → Z5.
   *Ce n'est qu'une approximation, et le cardio dérive au fil des longues épreuves.*
+- **Marge à une barrière** = heure de fermeture − (départ + temps prévu par le plan jusqu'à la barrière − écart).
+  Les heures des barrières suivent le départ prévu dans le plan si l'on part à moins de 12 h de lui ; sinon (plan
+  préparé pour un autre jour), elles suivent le départ réel.
 - Les pauses ne sont pas ajustées automatiquement, et il n'y a pas d'alertes. C'est le cycliste qui décide.
 
 ## 5. Hors de la première version
