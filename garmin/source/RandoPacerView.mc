@@ -49,7 +49,9 @@ class RandoPacerView extends WatchUi.DataField {
             :Finished => Rez.Strings.Finished,
             :NoFtp => Rez.Strings.NoFtp,
             :NoStop => Rez.Strings.NoStop,
-            :Stops => Rez.Strings.Stops
+            :Stops => Rez.Strings.Stops,
+            :GuidancePower => Rez.Strings.GuidancePower,
+            :GuidanceHr => Rez.Strings.GuidanceHr
         };
         var keys = ids.keys();
         for (var i = 0; i < keys.size(); i++) {
@@ -160,7 +162,9 @@ class RandoPacerView extends WatchUi.DataField {
             "RandoPacer",
             t(:Ready),
             Fmt.dist(p.totalDist.toFloat()) + ", D+ " + Fmt.elev(p.totalGain().toFloat()),
-            Fmt.duration(p.targetTotal) + ", " + p.stopPos.size() + " " + t(:Stops)
+            Fmt.duration(p.targetTotal) + ", " + p.stopPos.size() + " " + t(:Stops),
+            // Lets the rider check the settings before the start.
+            (_guidance == 1 ? t(:GuidanceHr) : t(:GuidancePower)) + ", FTP " + (_ftp > 0 ? _ftp.toString() : "?")
         ];
         var font = h < 150 ? Graphics.FONT_XTINY : Graphics.FONT_SMALL;
         var lh = dc.getFontHeight(font);
