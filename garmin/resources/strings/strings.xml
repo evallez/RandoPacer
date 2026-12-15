@@ -16,13 +16,15 @@
     <string id="Behind">BEHIND</string>
     <string id="OnTime">ON TIME</string>
     <string id="Target">Speed target / now</string>
-    <string id="Effort">Effort target / now</string>
+    <string id="Effort">Effort target</string>
+    <string id="EffortNow">/ now</string>
     <string id="Finish">Finish goal / estimate</string>
     <string id="NextStop">Next stop</string>
-    <string id="Remaining">Remaining</string>
+    <string id="Remaining">Left: distance / climb</string>
     <string id="Food">Food</string>
     <string id="Sleep">Sleep</string>
     <string id="Other">Stop</string>
+    <string id="StopLabel">Stop:</string>
     <string id="StopNow">Stop: leave by</string>
     <string id="LeaveNow">Leave now</string>
     <string id="In">in</string>

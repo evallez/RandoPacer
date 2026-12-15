@@ -6,21 +6,26 @@ import Toybox.Time;
 import Toybox.UserProfile;
 import Toybox.WatchUi;
 
-// One line of the screen: a label above a value. In "plan / live" values only the live part is
-// coloured: green when it is good, red when it is not.
+// One line of the screen: a label above a value. The value is made of pieces: big ones for the
+// numbers, small ones for units and words, each in its own colour (the live part green or red).
 class Row {
     var label as String = "";
-    var before as String = "";  // plan part, e.g. "18.2 / "
-    var live as String = "";    // live part, coloured
-    var after as String = "";   // unit, e.g. " km/h"
-    var color as Number = 0;
+    var texts as Array<String> = [] as Array<String>;
+    var bigs as Array<Boolean> = [] as Array<Boolean>;
+    var colors as Array<Number> = [] as Array<Number>;
 
-    function initialize(l as String, b as String, v as String, a as String, c as Number) {
+    function initialize(l as String) {
         label = l;
-        before = b;
-        live = v;
-        after = a;
-        color = c;
+        texts = [] as Array<String>;
+        bigs = [] as Array<Boolean>;
+        colors = [] as Array<Number>;
+    }
+
+    function add(text as String, big as Boolean, color as Number) as Row {
+        texts.add(text);
+        bigs.add(big);
+        colors.add(color);
+        return self;
     }
 }
 
@@ -56,6 +61,8 @@ class RandoPacerView extends WatchUi.DataField {
             :OnTime => Rez.Strings.OnTime,
             :Target => Rez.Strings.Target,
             :Effort => Rez.Strings.Effort,
+            :EffortNow => Rez.Strings.EffortNow,
+            :StopLabel => Rez.Strings.StopLabel,
             :Finish => Rez.Strings.Finish,
             :NextStop => Rez.Strings.NextStop,
             :Remaining => Rez.Strings.Remaining,
@@ -186,7 +193,12 @@ class RandoPacerView extends WatchUi.DataField {
             // Lets the rider check the settings before the start.
             (_guidance == 1 ? t(:GuidanceHr) : t(:GuidancePower)) + ", FTP " + (_ftp > 0 ? _ftp.toString() : "?")
         ];
-        var font = h < 150 ? Graphics.FONT_XTINY : Graphics.FONT_SMALL;
+        var font = h < 150 ? Graphics.FONT_XTINY : Graphics.FONT_MEDIUM;
+        for (var i = 0; i < lines.size(); i++) {
+            if (font == Graphics.FONT_MEDIUM && dc.getTextWidthInPixels(lines[i], font) > w - 8) {
+                font = Graphics.FONT_SMALL;
+            }
+        }
         var lh = dc.getFontHeight(font);
         var y = (h - lh * lines.size()) / 2;
         dc.setColor(fg, Graphics.COLOR_TRANSPARENT);
@@ -222,8 +234,12 @@ class RandoPacerView extends WatchUi.DataField {
         var finished = _pos >= p.totalDist - 100;
         var status = finished ? t(:Finished) : (a >= 60 ? t(:Ahead) : (a <= -60 ? t(:Behind) : t(:OnTime)));
         var delta = Fmt.delta(a);
-        var statusFont = Graphics.FONT_SMALL;
-        if (dc.getTextWidthInPixels(status, statusFont) + dc.getTextWidthInPixels(delta, bigFont) + 8 > maxW) {
+        var room = maxW - dc.getTextWidthInPixels(delta, bigFont) - 8;
+        var statusFont = Graphics.FONT_MEDIUM;
+        if (dc.getTextWidthInPixels(status, statusFont) > room) {
+            statusFont = Graphics.FONT_SMALL;
+        }
+        if (dc.getTextWidthInPixels(status, statusFont) > room) {
             statusFont = Graphics.FONT_XTINY;
         }
         dc.setColor(fg, Graphics.COLOR_TRANSPARENT);
@@ -232,17 +248,22 @@ class RandoPacerView extends WatchUi.DataField {
         dc.drawText(w - pad, headH / 2, bigFont, delta, Graphics.TEXT_JUSTIFY_RIGHT | Graphics.TEXT_JUSTIFY_VCENTER);
 
         // Profile of the coming kilometres at the bottom (plans made since the planner added altitudes).
-        var profH = p.hasProfile() ? h * 28 / 100 : 0;
+        var profH = p.hasProfile() ? h * 24 / 100 : 0;
         if (profH > 0) {
             drawProfile(dc, fg, bg, pad, h - profH, maxW, profH, p);
         }
 
-        // Rows: label above value. Labels in the larger small font when the row has room for it.
+        // Rows: label above value. The largest label font that leaves room for big numbers.
+        // The big font has empty space above its digits: the value may start a little into the label's box.
         var rows = buildRows(p, a, finished, fg, bg);
         var rowH = (h - headH - profH) / rows.size();
-        var labelFont = Graphics.FONT_TINY;
-        if (dc.getFontHeight(labelFont) + dc.getFontHeight(Graphics.FONT_MEDIUM) > rowH) {
-            labelFont = Graphics.FONT_XTINY;
+        var largeH = dc.getFontHeight(Graphics.FONT_LARGE);
+        var overlap = largeH / 8;
+        var labelFont = Graphics.FONT_XTINY;
+        if (dc.getFontHeight(Graphics.FONT_SMALL) + largeH - overlap <= rowH) {
+            labelFont = Graphics.FONT_SMALL;
+        } else if (dc.getFontHeight(Graphics.FONT_TINY) + largeH - overlap <= rowH) {
+            labelFont = Graphics.FONT_TINY;
         }
         var labelH = dc.getFontHeight(labelFont);
         for (var i = 0; i < rows.size(); i++) {
@@ -251,21 +272,48 @@ class RandoPacerView extends WatchUi.DataField {
             dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
             dc.drawLine(pad, y, w - pad, y);
             dc.setColor(fg, Graphics.COLOR_TRANSPARENT);
-            var lf = dc.getTextWidthInPixels(row.label, labelFont) <= maxW ? labelFont : Graphics.FONT_XTINY;
+            var lf = labelFont;
+            if (dc.getTextWidthInPixels(row.label, lf) > maxW) {
+                lf = Graphics.FONT_TINY;
+            }
+            if (dc.getTextWidthInPixels(row.label, lf) > maxW) {
+                lf = Graphics.FONT_XTINY;
+            }
             dc.drawText(pad, y + 1, lf, row.label, Graphics.TEXT_JUSTIFY_LEFT);
-
-            // Value in up to three parts, only the live part coloured.
-            var font = fitFont(dc, row.before + row.live + row.after, maxW, rowH - labelH);
-            var x = pad;
-            var vy = y + labelH;
-            dc.drawText(x, vy, font, row.before, Graphics.TEXT_JUSTIFY_LEFT);
-            x += dc.getTextWidthInPixels(row.before, font);
-            dc.setColor(row.color, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(x, vy, font, row.live, Graphics.TEXT_JUSTIFY_LEFT);
-            x += dc.getTextWidthInPixels(row.live, font);
-            dc.setColor(fg, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(x, vy, font, row.after, Graphics.TEXT_JUSTIFY_LEFT);
+            drawValue(dc, row, pad, y + labelH - overlap, maxW, rowH - labelH + overlap);
         }
+    }
+
+    // Draws a row's value in the largest font that fits, numbers big and units small on the same baseline.
+    private function drawValue(dc as Graphics.Dc, row as Row, x as Number, y as Number, maxW as Number, maxH as Number) as Void {
+        var bigFonts = [Graphics.FONT_LARGE, Graphics.FONT_MEDIUM, Graphics.FONT_SMALL, Graphics.FONT_TINY];
+        var big = Graphics.FONT_XTINY;
+        var small = Graphics.FONT_XTINY;
+        for (var f = 0; f < bigFonts.size(); f++) {
+            var sm = f < 2 ? Graphics.FONT_TINY : Graphics.FONT_XTINY;
+            if (dc.getFontHeight(bigFonts[f]) <= maxH && valueWidth(dc, row, bigFonts[f], sm) <= maxW) {
+                big = bigFonts[f];
+                small = sm;
+                break;
+            }
+        }
+        // Centred in the space under the label; small pieces sit on the big pieces' baseline.
+        var top = y + (maxH - dc.getFontHeight(big)) / 2;
+        var baseline = top + dc.getFontAscent(big);
+        for (var i = 0; i < row.texts.size(); i++) {
+            var font = row.bigs[i] ? big : small;
+            dc.setColor(row.colors[i], Graphics.COLOR_TRANSPARENT);
+            dc.drawText(x, baseline - dc.getFontAscent(font), font, row.texts[i], Graphics.TEXT_JUSTIFY_LEFT);
+            x += dc.getTextWidthInPixels(row.texts[i], font);
+        }
+    }
+
+    private function valueWidth(dc as Graphics.Dc, row as Row, big as Graphics.FontType, small as Graphics.FontType) as Number {
+        var total = 0;
+        for (var i = 0; i < row.texts.size(); i++) {
+            total += dc.getTextWidthInPixels(row.texts[i], row.bigs[i] ? big : small);
+        }
+        return total;
     }
 
     // Profile of the next kilometres: ridden part in blue, the rest in grey, stops as dashed lines
@@ -316,7 +364,7 @@ class RandoPacerView extends WatchUi.DataField {
         }
 
         var dark = bg == Graphics.COLOR_BLACK;
-        var tiny = Graphics.FONT_XTINY;
+        var tiny = Graphics.FONT_TINY;
         var th = dc.getFontHeight(tiny);
         var top = y0 + th + 2;      // room for the stop initials
         var bottom = y0 + h - th;   // room for the km labels
@@ -407,29 +455,36 @@ class RandoPacerView extends WatchUi.DataField {
             rows.add(effortRow(p, fg, good, bad));
         }
         // Estimated finish: green when ahead of the plan, red when behind (same rule as the header).
+        // On multi-day rides the goal's weekday goes in the label.
         var finishGoal = start.add(new Time.Duration(p.targetTotal));
         var finishEst = start.add(new Time.Duration((p.targetTotal - a).toNumber()));
-        rows.add(new Row(t(:Finish), Fmt.clock(finishGoal, multiDay) + " / ", Fmt.clock(finishEst, false), "",
-            deltaColor(a, fg, bg)));
+        var finishLabel = multiDay ? t(:Finish) + " (" + Fmt.weekday(finishGoal) + ")" : t(:Finish);
+        rows.add(new Row(finishLabel)
+            .add(Fmt.clock(finishGoal, false) + " / ", true, fg)
+            .add(Fmt.clock(finishEst, false), true, deltaColor(a, fg, bg)));
 
         if (!finished) {
             var here = Pacer.stopHere(p, _pos);
             var stopped = _speed == null || (_speed as Float) < 1.0;
-            var text = "";
-            var label = t(:NextStop);
+            var next = Pacer.nextStop(p, _pos);
             if (here >= 0 && stopped) {
-                label = t(:StopNow);
-                text = a > 0 ? Fmt.clock(Time.now().add(new Time.Duration(a.toNumber())), multiDay) : t(:LeaveNow);
+                // At a planned stop: when to leave to stay on plan.
+                var leave = a > 0 ? Fmt.clock(Time.now().add(new Time.Duration(a.toNumber())), multiDay) : t(:LeaveNow);
+                rows.add(new Row(t(:StopNow)).add(leave, true, fg));
+            } else if (next >= 0) {
+                // "Pause : Ravito 15 min" above "dans 19 km".
+                rows.add(new Row(t(:StopLabel) + " " + stopName(p.stopType[next]) + " " + Fmt.duration(p.stopDur[next]))
+                    .add(t(:In) + " ", false, fg)
+                    .add(Fmt.distNum(p.stopPos[next] - _pos), true, fg)
+                    .add(Fmt.distUnit(), false, fg));
             } else {
-                var next = Pacer.nextStop(p, _pos);
-                text = next >= 0
-                    ? stopName(p.stopType[next]) + " " + Fmt.duration(p.stopDur[next]) + ", " + t(:In) + " "
-                        + Fmt.dist(p.stopPos[next] - _pos)
-                    : t(:NoStop);
+                rows.add(new Row(t(:NextStop)).add(t(:NoStop), true, fg));
             }
-            rows.add(new Row(label, text, "", "", fg));
-            rows.add(new Row(t(:Remaining), Fmt.dist(p.totalDist - _pos) + ", D+ "
-                + Fmt.elev(p.totalGain() - Pacer.gainAt(p, _pos)), "", "", fg));
+            rows.add(new Row(t(:Remaining))
+                .add(Fmt.distNum(p.totalDist - _pos), true, fg)
+                .add(Fmt.distUnit() + " / ", false, fg)
+                .add(Fmt.elevNum(p.totalGain() - Pacer.gainAt(p, _pos)), true, fg)
+                .add(Fmt.elevUnit(), false, fg));
         }
         return rows;
     }
@@ -449,37 +504,41 @@ class RandoPacerView extends WatchUi.DataField {
                 color = bad;
             }
         }
-        return new Row(t(:Target), Fmt.speedNum(target) + " / ", live, Fmt.speedUnit(), color);
+        return new Row(t(:Target))
+            .add(Fmt.speedNum(target) + " / ", true, fg)
+            .add(live, true, color)
+            .add(Fmt.speedUnit(), false, fg);
     }
 
-    // Target effort for the current section, then the live value:
-    // "Z2 121-141 / 135" (heart rate) or "Z2 150 / 142 W" (power, 3 s average).
+    // Target effort for the current section, then the live value; the target zone goes in the label:
+    // "Effort cible Z2 / actuel" above "121-141 / 135" (heart rate) or "150 / 142 W" (power, 3 s average).
     // The live value is green in the target zone or below it, red above it.
     private function effortRow(p as Plan, fg as Number, good as Number, bad as Number) as Row {
-        var label = t(:Effort);
         var watts = Pacer.targetPower(p, _pos);
         var hasFtp = _ftp > 0;
         var pct = hasFtp ? watts / _ftp : 0.0;
         if (_guidance == 1) {
             var zones = _hrZones;
             if (!hasFtp || zones == null || zones.size() < 6) {
-                return new Row(label, t(:NoFtp), "", "", fg);
+                return new Row(t(:Effort) + " " + t(:EffortNow)).add(t(:NoFtp), true, fg);
             }
             var z = Pacer.hrZone(pct);
             var lo = z == 1 ? zones[0] : zones[z - 1] + 1;
             var hi = zones[z];
-            var range = "Z" + z + " " + lo + "-" + hi + " / ";
+            var hrRow = new Row(t(:Effort) + " Z" + z + " " + t(:EffortNow))
+                .add(lo.toString() + "-" + hi + " / ", true, fg);
             var hr = _hr;
             if (hr != null) {
-                return new Row(label, range, hr.toString(), "", hr <= hi ? good : bad);
+                return hrRow.add(hr.toString(), true, hr <= hi ? good : bad);
             }
-            return new Row(label, range, "--", "", fg);
+            return hrRow.add("--", true, fg);
         }
         if (watts < 10) {
-            return new Row(label, "--", "", "", fg);
+            return new Row(t(:Effort) + " " + t(:EffortNow)).add("--", true, fg);
         }
         var zone = hasFtp ? Pacer.powerZone(pct) : 0;
-        var before = (hasFtp ? "Z" + zone + " " : "") + watts.format("%.0f") + " / ";
+        var row = new Row(t(:Effort) + (hasFtp ? " Z" + zone : "") + " " + t(:EffortNow))
+            .add(watts.format("%.0f") + " / ", true, fg);
         // Top of the target zone in watts; without an FTP, 10 % above the target.
         var top = watts * 1.10;
         if (hasFtp) {
@@ -492,9 +551,11 @@ class RandoPacerView extends WatchUi.DataField {
         }
         var live = power3s();
         if (live != null) {
-            return new Row(label, before, live.toString(), " W", live <= top ? good : bad);
+            row.add(live.toString(), true, live <= top ? good : bad);
+        } else {
+            row.add("--", true, fg);
         }
-        return new Row(label, before, "--", " W", fg);
+        return row.add(" W", false, fg);
     }
 
     // Average of the last 3 power readings, or null without a power meter.
@@ -532,16 +593,5 @@ class RandoPacerView extends WatchUi.DataField {
             return Graphics.COLOR_RED;
         }
         return fg;
-    }
-
-    // Largest font (medium down to extra tiny) in which the text fits.
-    private function fitFont(dc as Graphics.Dc, text as String, maxW as Number, maxH as Number) as Graphics.FontType {
-        var fonts = [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL, Graphics.FONT_TINY, Graphics.FONT_XTINY];
-        for (var i = 0; i < fonts.size() - 1; i++) {
-            if (dc.getTextWidthInPixels(text, fonts[i]) <= maxW && dc.getFontHeight(fonts[i]) <= maxH) {
-                return fonts[i];
-            }
-        }
-        return Graphics.FONT_XTINY;
     }
 }

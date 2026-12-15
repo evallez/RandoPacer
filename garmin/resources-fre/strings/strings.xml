@@ -16,13 +16,15 @@
     <string id="Behind">RETARD</string>
     <string id="OnTime">À L'HEURE</string>
     <string id="Target">Vitesse cible / actuelle</string>
-    <string id="Effort">Effort cible / actuel</string>
+    <string id="Effort">Effort cible</string>
+    <string id="EffortNow">/ actuel</string>
     <string id="Finish">Arrivée objectif / estimée</string>
     <string id="NextStop">Prochaine pause</string>
-    <string id="Remaining">Reste</string>
+    <string id="Remaining">Reste : distance / D+</string>
     <string id="Food">Ravito</string>
     <string id="Sleep">Sommeil</string>
     <string id="Other">Pause</string>
+    <string id="StopLabel">Pause :</string>
     <string id="StopNow">Pause : repartir avant</string>
     <string id="LeaveNow">Repartir !</string>
     <string id="In">dans</string>

@@ -12,13 +12,20 @@ module Fmt {
 
     // 38200 m → "38 km" ; 4300 m → "4.3 km" (or miles)
     function dist(m as Float) as String {
-        var stat = statute();
-        var v = stat ? m / 1609.344 : m / 1000.0;
-        var unit = stat ? " mi" : " km";
+        return distNum(m) + distUnit();
+    }
+
+    // 38200 m → "38" ; 4300 m → "4.3", in the device's unit
+    function distNum(m as Float) as String {
+        var v = statute() ? m / 1609.344 : m / 1000.0;
         if (v < 0) {
             v = 0.0;
         }
-        return (v < 10 ? v.format("%.1f") : v.format("%.0f")) + unit;
+        return v < 10 ? v.format("%.1f") : v.format("%.0f");
+    }
+
+    function distUnit() as String {
+        return statute() ? " mi" : " km";
     }
 
     // m/s → "27.4 km/h" (or mph)
@@ -46,12 +53,24 @@ module Fmt {
 
     // metres → "6200 m" (or feet)
     function elev(m as Float) as String {
-        var stat = System.getDeviceSettings().elevationUnits == System.UNIT_STATUTE;
-        var v = stat ? m * 3.28084 : m;
+        return elevNum(m) + elevUnit();
+    }
+
+    function elevStatute() as Boolean {
+        return System.getDeviceSettings().elevationUnits == System.UNIT_STATUTE;
+    }
+
+    // metres → "6200", in the device's unit
+    function elevNum(m as Float) as String {
+        var v = elevStatute() ? m * 3.28084 : m;
         if (v < 0) {
             v = 0.0;
         }
-        return v.format("%.0f") + (stat ? " ft" : " m");
+        return v.format("%.0f");
+    }
+
+    function elevUnit() as String {
+        return elevStatute() ? " ft" : " m";
     }
 
     // Seconds ahead/behind → "+12 min", "-1 h 05"
@@ -71,6 +90,11 @@ module Fmt {
             return total.toString() + " min";
         }
         return (total / 60).toString() + " h " + (total % 60).format("%02d");
+    }
+
+    // Moment → weekday, e.g. "Sat"
+    function weekday(moment as Time.Moment) as String {
+        return Gregorian.info(moment, Time.FORMAT_MEDIUM).day_of_week as String;
     }
 
     // Moment → "18:42" (or "6:42p"), with the weekday when asked: "Sat 18:42"
