@@ -38,6 +38,26 @@ l'ancien format, codes abîmés, calculs, barrières horaires) doivent passer.
    **puis seulement** **Data Fields → Timer → Start Activity**. Dans cet ordre, sinon la distance reste à zéro.
 
 ## Installer sur l'Edge Explore 2 (essais)
+
+### En un double-clic (Windows)
+Il faut Java, le SDK Connect IQ installé avec le **Connect IQ SDK Manager** (appareil « Edge Explore 2 » compris)
+et ta clé de développeur. Pas besoin de VS Code.
+1. Sur le planificateur, clique sur **Copier le code** (tout en bas de la page).
+2. Double-clique sur **`RandoPacer-vers-Edge.cmd`**, à la racine du dossier RandoPacer (ou sur l'icône
+   « RandoPacer vers Edge » du bureau, créée au premier lancement).
+3. L'outil met le code dans `resources/settings/properties.xml`, fabrique l'app dans `C:\RandoPacerBuild`
+   (l'ancienne version est gardée dans `C:\RandoPacerBuild\anciennes`), puis la copie dans `Garmin\Apps` de l'Edge
+   branché en USB. Il ne copie jamais sur un autre appareil Garmin (une montre par exemple).
+4. Débranche l'Edge : l'app démarre avec le nouveau plan.
+
+Au premier lancement, l'outil demande la clé de développeur, le guidage (cardio ou puissance) et la FTP. Il les garde
+dans `%APPDATA%\RandoPacer\vers-edge.json`, hors du dossier du projet. Pour changer le guidage ou la FTP, tape **R**
+quand il résume le plan. Si rien n'est copié, il propose de renvoyer le dernier plan envoyé (utile après avoir
+téléchargé une nouvelle version de l'app).
+
+Le travail est fait par `outils/vers-edge.ps1` (Windows PowerShell 5.1, présent sur Windows 10 et 11).
+
+### À la main
 1. Colle le code du plan comme valeur par défaut de `planCode` dans `resources/settings/properties.xml`
    (entre `<property id="planCode" type="string">` et `</property>`), et ta FTP dans `ftp`.
    Une app installée à la main ne reçoit pas les réglages de Garmin Connect : cette étape ne sert que pour les essais.

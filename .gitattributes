@@ -1,0 +1,4 @@
+# Windows files keep their CRLF line ends (and the BOM of the PowerShell script) exactly as committed.
+*.ps1 -text
+*.cmd -text
+*.ico binary

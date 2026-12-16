@@ -8,6 +8,8 @@ Pacing vélo pour Garmin Edge : finir à l'heure sur un parcours, pauses compris
   Génère un code de plan à coller dans les réglages de l'app Garmin.
 - **Champ de données Connect IQ** (`garmin/`, en test) : affiche pendant la sortie l'avance ou le retard sur le plan,
   la vitesse moyenne requise, l'heure d'arrivée estimée et la prochaine pause. Voir [garmin/README.md](garmin/README.md).
+- **RandoPacer-vers-Edge** (Windows, pour les essais) : un double-clic met le code de plan copié dans l'app,
+  la fabrique et la copie sur l'Edge branché en USB. Voir [garmin/README.md](garmin/README.md#installer-sur-ledge-explore-2-essais).
 
 Le planificateur est en ligne : https://evallez.github.io/RandoPacer/
 
