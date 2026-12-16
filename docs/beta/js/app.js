@@ -1241,6 +1241,7 @@ function applyLang(l) {
   update();
   renderPlanBar();
   renderDefaultsState();
+  renderPanelToggle();
   if ($('libDlg').open) renderLib();
 }
 
@@ -1248,9 +1249,18 @@ function applyLang(l) {
 
 const PANEL_KEY = 'randopacer.panel';
 
+function renderPanelToggle() {
+  const folded = $('layout').classList.contains('folded');
+  const label = t(folded ? 'showSettings' : 'hideSettings');
+  const b = $('panelToggle');
+  b.setAttribute('aria-expanded', String(!folded));
+  b.setAttribute('aria-label', label);
+  b.title = label;
+}
+
 function setFolded(folded) {
   $('layout').classList.toggle('folded', folded);
-  $('panelToggle').setAttribute('aria-expanded', String(!folded));
+  renderPanelToggle();
   localStorage.setItem(PANEL_KEY, folded ? 'folded' : 'open');
   // The charts take the new width.
   if (lastPlan && !$('results').hidden) requestAnimationFrame(() => renderResults(lastPlan));
