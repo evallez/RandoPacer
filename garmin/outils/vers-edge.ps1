@@ -246,6 +246,47 @@ function Find-AppItem($Folder) {
   return $null
 }
 
+# L'Edge garde les réglages de l'app (dont le code du plan) dans Garmin\Apps\Settings\RandoPacer.SET, et les
+# préfère aux valeurs de la nouvelle app. On met ce fichier de côté sur le PC (Backup) : l'Edge le refait
+# ensuite à partir de la nouvelle app, donc avec le nouveau plan.
+function Test-SettingsName([string]$Name) {
+  $base = [IO.Path]::GetFileNameWithoutExtension($AppFile)
+  return ($Name -ieq "$base.set" -or $Name -ieq $base)
+}
+
+function Find-SettingsItem($Folder) {
+  foreach ($c in $Folder.Items()) { if (-not $c.IsFolder -and (Test-SettingsName $c.Name)) { return $c } }
+  return $null
+}
+
+function Clear-Backup([string]$Backup) {
+  New-Item -ItemType Directory -Path $Backup -Force | Out-Null
+  Get-ChildItem -LiteralPath $Backup -File | Remove-Item -Force
+}
+
+function Remove-EdgeSettings($Edge, [string]$Backup) {
+  if ($Edge.Kind -eq 'drive') {
+    $dir = Get-ChildItem -LiteralPath $Edge.Apps -Directory | Where-Object { $_.Name -ieq 'Settings' } | Select-Object -First 1
+    if (-not $dir) { return $true }
+    $files = @(Get-ChildItem -LiteralPath $dir.FullName -File | Where-Object { Test-SettingsName $_.Name })
+    if ($files.Count -gt 0) { Clear-Backup $Backup }
+    foreach ($f in $files) { Move-Item -LiteralPath $f.FullName -Destination ([IO.Path]::Combine($Backup, $f.Name)) -Force }
+    return $true
+  }
+  $settings = $null
+  foreach ($c in $Edge.Folder.Items()) { if ($c.IsFolder -and $c.Name -ieq 'Settings') { $settings = $c } }
+  if (-not $settings) { return $true }
+  $item = Find-SettingsItem $settings.GetFolder
+  if (-not $item) { return $true }
+  Clear-Backup $Backup
+  $Edge.Shell.NameSpace($Backup).MoveHere($item, 16)
+  for ($s = 0; $s -lt 60; $s++) {
+    Start-Sleep -Seconds 1
+    if (-not (Find-SettingsItem $settings.GetFolder)) { return $true }
+  }
+  return $false
+}
+
 function Copy-ToEdge($Edge, [string]$Prg) {
   if ($Edge.Kind -eq 'drive') {
     Copy-Item -LiteralPath $Prg -Destination ([IO.Path]::Combine($Edge.Apps, $AppFile)) -Force
@@ -396,7 +437,12 @@ function Invoke-Main {
       return
     }
   }
-  Say "Edge trouvé : $($edge.Name). Copie en cours…"
+  Say "Edge trouvé : $($edge.Name)."
+  Say "Retrait des anciens réglages de l'app sur l'Edge (sinon il garderait l'ancien plan)…"
+  if (-not (Remove-EdgeSettings $edge ([IO.Path]::Combine($outDir, 'anciennes', 'reglages-Edge')))) {
+    Say "Je n'ai pas pu les retirer. Sur l'Edge, supprime à la main le fichier Garmin\Apps\Settings\RandoPacer.SET." 'Yellow'
+  }
+  Say 'Copie de la nouvelle app…'
   if (Copy-ToEdge $edge $prg) {
     Say "C'est fait ! Débranche l'Edge : au redémarrage, RandoPacer a le nouveau plan." 'Green'
   } else {

@@ -48,6 +48,9 @@ et ta clé de développeur. Pas besoin de VS Code.
 3. L'outil met le code dans `resources/settings/properties.xml`, fabrique l'app dans `C:\RandoPacerBuild`
    (l'ancienne version est gardée dans `C:\RandoPacerBuild\anciennes`), puis la copie dans `Garmin\Apps` de l'Edge
    branché en USB. Il ne copie jamais sur un autre appareil Garmin (une montre par exemple).
+   Il retire aussi de l'Edge `Garmin\Apps\Settings\RandoPacer.SET` (mis de côté dans
+   `C:\RandoPacerBuild\anciennes\reglages-Edge`) : l'Edge y garde les réglages de l'app, dont le code du plan, et
+   les préfère aux valeurs d'une nouvelle app. Sans ça, il garderait l'ancien plan.
 4. Débranche l'Edge : l'app démarre avec le nouveau plan.
 
 Au premier lancement, l'outil demande la clé de développeur, le guidage (cardio ou puissance) et la FTP. Il les garde
@@ -61,6 +64,8 @@ Le travail est fait par `outils/vers-edge.ps1` (Windows PowerShell 5.1, présent
 1. Colle le code du plan comme valeur par défaut de `planCode` dans `resources/settings/properties.xml`
    (entre `<property id="planCode" type="string">` et `</property>`), et ta FTP dans `ftp`.
    Une app installée à la main ne reçoit pas les réglages de Garmin Connect : cette étape ne sert que pour les essais.
+   Si l'app était déjà sur l'Edge, supprime aussi `GARMIN\APPS\SETTINGS\RandoPacer.SET` sur le compteur : sinon il
+   garde les anciens réglages, donc l'ancien plan.
 2. `Ctrl+Maj+P` puis **Monkey C: Build for Device**, appareil **Edge Explore 2**. Le fichier `.prg` est créé dans `bin`.
 3. Branche l'Edge en USB et copie le `.prg` dans le dossier `GARMIN\APPS` du compteur. Débranche-le.
 4. Sur l'Edge : **Menu → Profils d'activité → (ton profil) → Écrans de données**. Ajoute un écran à **1 champ**,
