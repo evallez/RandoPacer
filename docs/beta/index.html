@@ -5,13 +5,33 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>RandoPacer</title>
   <meta name="description" content="RandoPacer: plan your cycling pace to finish on time, stops included.">
+  <link rel="icon" href="logo.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <meta name="theme-color" content="#257de0">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="top">
-    <div>
-      <h1>RandoPacer</h1>
-      <p class="tagline" data-i18n="tagline"></p>
+    <svg class="top-art" viewBox="0 30 1200 90" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+      <path class="top-hills" d="M0 120 L0 96 C150 70 250 90 360 62 S560 32 700 52 S950 40 1050 60 S1150 72 1200 64 L1200 120 Z"/>
+      <path class="top-wash" d="M0 110 L80 102 L150 106 L230 88 L300 94 L380 70 L440 78 L520 52 L580 60 L640 40 L700 58 L780 50 L860 72 L930 64 L1010 84 L1080 76 L1140 92 L1200 86 L1200 120 L0 120 Z"/>
+      <path class="top-line" d="M0 110 L80 102 L150 106 L230 88 L300 94 L380 70 L440 78 L520 52 L580 60 L640 40 L700 58 L780 50 L860 72 L930 64 L1010 84 L1080 76 L1140 92 L1200 86"/>
+    </svg>
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+<g transform="translate(3 0)">
+<g class="logo-accent" stroke-width="3" stroke-linecap="round"><line x1="2" y1="30" x2="10" y2="30"/><line x1="-1" y1="37" x2="10" y2="37"/><line x1="4" y1="44" x2="10" y2="44"/></g>
+<rect class="logo-fill" x="32" y="5" width="8" height="5" rx="2.5"/>
+<g class="logo-spokes" stroke-width="1.1" stroke-linecap="round"><line x1="36.0" y1="32.5" x2="36.0" y2="18.5"/><line x1="38.25" y1="33.1" x2="45.25" y2="20.98"/><line x1="39.9" y1="34.75" x2="52.02" y2="27.75"/><line x1="40.5" y1="37.0" x2="54.5" y2="37.0"/><line x1="39.9" y1="39.25" x2="52.02" y2="46.25"/><line x1="38.25" y1="40.9" x2="45.25" y2="53.02"/><line x1="36.0" y1="41.5" x2="36.0" y2="55.5"/><line x1="33.75" y1="40.9" x2="26.75" y2="53.02"/><line x1="32.1" y1="39.25" x2="19.98" y2="46.25"/><line x1="31.5" y1="37.0" x2="17.5" y2="37.0"/><line x1="32.1" y1="34.75" x2="19.98" y2="27.75"/><line x1="33.75" y1="33.1" x2="26.75" y2="20.98"/></g>
+<circle class="logo-ink" cx="36" cy="37" r="21" fill="none" stroke-width="5"/>
+<line class="logo-accent" x1="36" y1="37" x2="48.1" y2="30" stroke-width="4" stroke-linecap="round"/>
+<circle class="logo-fill" cx="36" cy="37" r="3.8"/>
+</g>
+      </svg>
+      <div>
+        <h1>Rando<span class="brand-accent">Pacer</span></h1>
+        <p class="tagline" data-i18n="tagline"></p>
+      </div>
     </div>
     <button type="button" id="langBtn" class="lang-btn">EN</button>
   </header>
@@ -38,7 +58,7 @@
 
   <main class="layout">
     <form id="settings" class="panel" onsubmit="return false">
-      <fieldset>
+      <fieldset class="s-course">
         <legend data-i18n="sCourse"></legend>
         <label class="file-pick">
           <input type="file" id="gpx" accept=".gpx,application/gpx+xml,application/xml,text/xml">
@@ -48,7 +68,7 @@
         <p id="courseInfo" class="course-info" hidden></p>
       </fieldset>
 
-      <fieldset>
+      <fieldset class="s-goal">
         <legend data-i18n="sGoal"></legend>
         <label class="field"><span data-i18n="start"></span>
           <input type="datetime-local" id="start">
@@ -62,7 +82,7 @@
         </div>
       </fieldset>
 
-      <fieldset>
+      <fieldset class="s-pauses">
         <legend data-i18n="sPauses"></legend>
         <p class="hint" data-i18n="pausesHint"></p>
         <div class="table-scroll"><table id="pauseTable" class="pause-table" hidden>
@@ -74,7 +94,7 @@
         <button type="button" id="addPause" class="btn btn-secondary" data-i18n="addPause"></button>
       </fieldset>
 
-      <fieldset>
+      <fieldset class="s-cutoffs">
         <legend data-i18n="sCutoffs"></legend>
         <label class="field"><span data-i18n="cutMode"></span>
           <select id="cutMode">
@@ -111,7 +131,7 @@
         </div>
       </fieldset>
 
-      <fieldset>
+      <fieldset class="s-rider">
         <legend data-i18n="sRider"></legend>
         <div class="grid2">
           <label class="field"><span data-i18n="riderKg"></span><input type="number" id="riderKg" min="30" max="200" step="0.5" inputmode="decimal"></label>
@@ -134,7 +154,7 @@
         <label class="check"><input type="checkbox" id="bags"> <span data-i18n="bags"></span></label>
       </fieldset>
 
-      <fieldset>
+      <fieldset class="s-strategy">
         <legend data-i18n="sStrategy"></legend>
         <div class="grid2">
           <label class="field"><span data-i18n="climbBoost"></span><input type="number" id="climbBoost" min="0" max="50" step="1" inputmode="numeric"></label>
@@ -151,7 +171,7 @@
         </div>
       </fieldset>
 
-      <fieldset>
+      <fieldset class="s-defaults">
         <legend data-i18n="sDefaults"></legend>
         <p class="hint" data-i18n="defaultsHint"></p>
         <p id="defaultsState" class="hint"></p>
@@ -164,6 +184,16 @@
       <p id="error" class="error" role="alert" hidden></p>
 
       <div id="empty" class="empty">
+        <svg class="logo empty-logo" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+<g transform="translate(3 0)">
+<g class="logo-accent" stroke-width="3" stroke-linecap="round"><line x1="2" y1="30" x2="10" y2="30"/><line x1="-1" y1="37" x2="10" y2="37"/><line x1="4" y1="44" x2="10" y2="44"/></g>
+<rect class="logo-fill" x="32" y="5" width="8" height="5" rx="2.5"/>
+<g class="logo-spokes" stroke-width="1.1" stroke-linecap="round"><line x1="36.0" y1="32.5" x2="36.0" y2="18.5"/><line x1="38.25" y1="33.1" x2="45.25" y2="20.98"/><line x1="39.9" y1="34.75" x2="52.02" y2="27.75"/><line x1="40.5" y1="37.0" x2="54.5" y2="37.0"/><line x1="39.9" y1="39.25" x2="52.02" y2="46.25"/><line x1="38.25" y1="40.9" x2="45.25" y2="53.02"/><line x1="36.0" y1="41.5" x2="36.0" y2="55.5"/><line x1="33.75" y1="40.9" x2="26.75" y2="53.02"/><line x1="32.1" y1="39.25" x2="19.98" y2="46.25"/><line x1="31.5" y1="37.0" x2="17.5" y2="37.0"/><line x1="32.1" y1="34.75" x2="19.98" y2="27.75"/><line x1="33.75" y1="33.1" x2="26.75" y2="20.98"/></g>
+<circle class="logo-ink" cx="36" cy="37" r="21" fill="none" stroke-width="5"/>
+<line class="logo-accent" x1="36" y1="37" x2="48.1" y2="30" stroke-width="4" stroke-linecap="round"/>
+<circle class="logo-fill" cx="36" cy="37" r="3.8"/>
+</g>
+        </svg>
         <h2 data-i18n="emptyTitle"></h2>
         <p data-i18n="emptyText"></p>
       </div>
