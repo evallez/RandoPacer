@@ -1244,6 +1244,18 @@ function applyLang(l) {
   if ($('libDlg').open) renderLib();
 }
 
+// ---------- settings panel that folds away ---------------------------------
+
+const PANEL_KEY = 'randopacer.panel';
+
+function setFolded(folded) {
+  $('layout').classList.toggle('folded', folded);
+  $('panelToggle').setAttribute('aria-expanded', String(!folded));
+  localStorage.setItem(PANEL_KEY, folded ? 'folded' : 'open');
+  // The charts take the new width.
+  if (lastPlan && !$('results').hidden) requestAnimationFrame(() => renderResults(lastPlan));
+}
+
 // ---------- init ------------------------------------------------------------
 
 function init() {
@@ -1255,7 +1267,9 @@ function init() {
   }
   loadSettings();
   applyLang(detectLang());
-  restoreWork();
+  // Folded last time: fold again once a course is on screen (without one, the settings come first).
+  restoreWork().then(() => { if (course && localStorage.getItem(PANEL_KEY) === 'folded') setFolded(true); });
+  $('panelToggle').addEventListener('click', () => setFolded(!$('layout').classList.contains('folded')));
   // The GPX picker, the stops and the cutoffs handle their own changes.
   const own = e => e.target.closest('#pauseRows, #cutRows, #gpx');
   $('settings').addEventListener('input', e => { if (!own(e)) schedule(); });
