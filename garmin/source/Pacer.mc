@@ -45,6 +45,7 @@ module Pacer {
         return v0 + f * (series[k] - v0);
     }
 
+    // (Callers here use cumulativeAt directly: one call level less on the device's small stack.)
     function movingAt(p as Plan, x as Float) as Float {
         return cumulativeAt(p, p.segTime, x);
     }
@@ -86,7 +87,7 @@ module Pacer {
 
     // Planned elapsed time (stops included) at position x.
     function plannedAt(p as Plan, x as Float) as Float {
-        return movingAt(p, x) + stopsReached(p, x);
+        return cumulativeAt(p, p.segTime, x) + stopsReached(p, x);
     }
 
     // Seconds ahead of the plan (negative = behind).
@@ -102,7 +103,7 @@ module Pacer {
                 sum += p.stopDur[i];
             }
         }
-        return movingAt(p, x) + sum;
+        return cumulativeAt(p, p.segTime, x) + sum;
     }
 
     // Planned elapsed time when leaving stop i (stops at the same place are taken in order).
@@ -111,7 +112,7 @@ module Pacer {
         for (var j = 0; j <= i; j++) {
             sum += p.stopDur[j];
         }
-        return movingAt(p, p.stopPos[i].toFloat()) + sum;
+        return cumulativeAt(p, p.segTime, p.stopPos[i].toFloat()) + sum;
     }
 
     // Cutoffs are times of day: they follow the planned start (epoch seconds). When the ride starts

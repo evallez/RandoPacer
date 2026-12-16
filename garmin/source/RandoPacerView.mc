@@ -49,6 +49,20 @@ class RandoPacerView extends WatchUi.DataField {
     private var _startTime as Time.Moment?;
     private var _pos as Float = 0.0;
     private var _elapsed as Number = 0;
+
+    // Worked out in compute(), once per second; the drawing only formats them (see updatePlanState).
+    private var _ahead as Float = 0.0;        // seconds ahead of the plan (negative = behind)
+    private var _targetSpeed as Float = 0.0;  // m/s
+    private var _targetPower as Float = 0.0;  // W, in the rider's power meter units
+    private var _gainLeft as Float = 0.0;     // m of climbing left
+    private var _altHere as Float = 0.0;      // m, plans with a profile only
+    private var _here as Number = -1;         // stop the rider is at, or -1
+    private var _next as Number = -1;         // next stop, or -1
+    private var _cut as Number = -1;          // next cutoff, or -1
+    private var _cutMargin as Float = 0.0;    // seconds left at it when arriving as estimated
+    private var _cutEarly as Float = 0.0;     // seconds before it opens (> 0: arriving too early)
+    private var _cutOpens as Number = -1;     // its opening time (epoch s), or -1
+    private var _lastLeave as Number = 0;     // latest time to leave the current stop for it (epoch s)
     private var _speed as Float?;
     private var _hr as Number?;
     // Last 3 power readings: the live power is shown as a 3 s average, like Garmin's "3s Power".
@@ -122,6 +136,14 @@ class RandoPacerView extends WatchUi.DataField {
         } catch (e) {
             _hrZones = null;
         }
+        // The stop and cutoff indexes must match the new plan before the next drawing.
+        _here = -1;
+        _next = -1;
+        _cut = -1;
+        var p = _plan;
+        if (p != null) {
+            updatePlanState(p);
+        }
     }
 
     // Once per second.
@@ -159,6 +181,40 @@ class RandoPacerView extends WatchUi.DataField {
             _elapsed = Time.now().subtract(start).value();
         } else {
             _elapsed = 0;
+        }
+        if (p != null) {
+            updatePlanState(p);
+        }
+    }
+
+    // Everything the screen shows from the plan, worked out here rather than while drawing: the plan
+    // arithmetic nests several calls deep, and on top of the drawing code it overflowed the small stack
+    // a data field has on the device (Stack Overflow Error on an Edge Explore 2, at a cutoff margin).
+    // Keep the drawing code free of Pacer calls that walk the sections.
+    private function updatePlanState(p as Plan) as Void {
+        _ahead = Pacer.ahead(p, _pos, _elapsed);
+        _targetSpeed = Pacer.targetSpeed(p, _pos);
+        _targetPower = Pacer.targetPower(p, _pos);
+        _gainLeft = p.totalGain() - Pacer.gainAt(p, _pos);
+        _altHere = p.hasProfile() ? Pacer.altAt(p, _pos) : 0.0;
+        _here = Pacer.stopHere(p, _pos);
+        _next = Pacer.nextStop(p, _pos);
+        _cut = Pacer.nextCutoff(p, _pos);
+        _cutMargin = 0.0;
+        _cutEarly = 0.0;
+        _cutOpens = -1;
+        _lastLeave = 0;
+        var start = _startTime;
+        if (start != null) {
+            if (_cut >= 0) {
+                var s = start.value();
+                _cutMargin = Pacer.cutoffMargin(p, _cut, s, _ahead);
+                _cutEarly = Pacer.cutoffEarly(p, _cut, s, _ahead);
+                _cutOpens = Pacer.cutoffOpens(p, _cut, s);
+                if (_here >= 0) {
+                    _lastLeave = Pacer.lastLeave(p, _here, _cut, s);
+                }
+            }
         }
     }
 
@@ -218,7 +274,7 @@ class RandoPacerView extends WatchUi.DataField {
     }
 
     private function drawCompact(dc as Graphics.Dc, fg as Number, bg as Number, w as Number, h as Number, p as Plan) as Void {
-        var a = Pacer.ahead(p, _pos, _elapsed);
+        var a = _ahead;
         var font = h < 70 ? Graphics.FONT_MEDIUM : Graphics.FONT_LARGE;
         var fh = dc.getFontHeight(font);
         var small = Graphics.FONT_XTINY;
@@ -229,7 +285,7 @@ class RandoPacerView extends WatchUi.DataField {
         dc.drawText(w / 2, y, font, Fmt.delta(a), Graphics.TEXT_JUSTIFY_CENTER);
         if (showSpeed) {
             dc.setColor(fg, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(w / 2, y + fh, small, Fmt.speedPair(Pacer.targetSpeed(p, _pos), _speed), Graphics.TEXT_JUSTIFY_CENTER);
+            dc.drawText(w / 2, y + fh, small, Fmt.speedPair(_targetSpeed, _speed), Graphics.TEXT_JUSTIFY_CENTER);
         }
     }
 
@@ -240,7 +296,7 @@ class RandoPacerView extends WatchUi.DataField {
         var headH = dc.getFontHeight(bigFont) + 2;
 
         // Header on one line: status word on the left, gap to the plan on the right.
-        var a = Pacer.ahead(p, _pos, _elapsed);
+        var a = _ahead;
         var finished = _pos >= p.totalDist - 100;
         var status = finished ? t(:Finished) : (a >= 60 ? t(:Ahead) : (a <= -60 ? t(:Behind) : t(:OnTime)));
         var delta = Fmt.delta(a);
@@ -451,14 +507,14 @@ class RandoPacerView extends WatchUi.DataField {
         dc.setPenWidth(1);
 
         // The rider.
-        var yr = low - ((Pacer.altAt(p, _pos) - lo) * scale).toNumber();
+        var yr = low - ((_altHere - lo) * scale).toNumber();
         dc.setColor(bg, Graphics.COLOR_TRANSPARENT);
         dc.fillCircle(xr, yr, 6);
         dc.setColor(Graphics.COLOR_RED, Graphics.COLOR_TRANSPARENT);
         dc.fillCircle(xr, yr, 4);
 
         // The rider's altitude, beside the dot (above it, or below it near the top).
-        var altText = Fmt.elev(Pacer.altAt(p, _pos));
+        var altText = Fmt.elev(_altHere);
         var tw = dc.getTextWidthInPixels(altText, tiny);
         var tx = xr + 8;
         if (tx + tw > x0 + w) {
@@ -507,7 +563,7 @@ class RandoPacerView extends WatchUi.DataField {
             rows.add(new Row(t(:Remaining))
                 .add(Fmt.distNum(p.totalDist - _pos), true, fg)
                 .add(Fmt.distUnit() + " / ", false, fg)
-                .add(Fmt.elevNum(p.totalGain() - Pacer.gainAt(p, _pos)), true, fg)
+                .add(Fmt.elevNum(_gainLeft), true, fg)
                 .add(Fmt.elevUnit(), false, fg));
         }
         return rows;
@@ -517,22 +573,19 @@ class RandoPacerView extends WatchUi.DataField {
     // With cutoffs: "Ravito 15 min dans 40 km" above "Barrière dans 52 km : +1h25" (margin coloured),
     // all in the same font. At a stop: when to leave, as planned and at the latest for the next cutoff.
     private function stopRow(p as Plan, a as Float, multiDay as Boolean, fg as Number, good as Number, bad as Number) as Row {
-        var startSec = (_startTime as Time.Moment).value();
-        var here = Pacer.stopHere(p, _pos);
+        var next = _next;
+        var cut = _cut;
         var stopped = _speed == null || (_speed as Float) < 1.0;
-        var next = Pacer.nextStop(p, _pos);
-        var cut = Pacer.nextCutoff(p, _pos);
-        if (here >= 0 && stopped) {
+        if (_here >= 0 && stopped) {
             var leave = a > 0 ? Fmt.clock(Time.now().add(new Time.Duration(a.toNumber())), multiDay) : t(:LeaveNow);
             if (cut < 0) {
                 return new Row(t(:StopNow)).add(leave, true, fg);
             }
             // "Repartir : plan / limite" above "02:50 / 03:40": the limit turns orange, then red, as it nears.
-            var last = Pacer.lastLeave(p, here, cut, startSec);
-            var left = (last - Time.now().value()).toFloat();
+            var left = (_lastLeave - Time.now().value()).toFloat();
             return new Row(t(:LeavePlanLimit))
                 .add(leave + " / ", true, fg)
-                .add(Fmt.clock(new Time.Moment(last), multiDay), true, marginColor(left, good, bad));
+                .add(Fmt.clock(new Time.Moment(_lastLeave), multiDay), true, marginColor(left, good, bad));
         }
         var stopLine = next >= 0
             ? stopName(p.stopType[next]) + " " + Fmt.duration(p.stopDur[next]) + " " + t(:In) + " " + Fmt.dist(p.stopPos[next] - _pos)
@@ -542,13 +595,11 @@ class RandoPacerView extends WatchUi.DataField {
         }
         var row = new Row(next >= 0 ? stopLine : t(:NoMoreStop));
         var head = Lang.format(t(:CutIn), [Fmt.dist(p.cutPos[cut] - _pos)]) + " ";
-        if (Pacer.cutoffEarly(p, cut, startSec, a) > 0) {
+        if (_cutEarly > 0) {
             // Arriving before it opens.
-            var opens = new Time.Moment(Pacer.cutoffOpens(p, cut, startSec));
-            row.add(head + t(:Opens) + " " + Fmt.clock(opens, multiDay), false, Graphics.COLOR_ORANGE);
+            row.add(head + t(:Opens) + " " + Fmt.clock(new Time.Moment(_cutOpens), multiDay), false, Graphics.COLOR_ORANGE);
         } else {
-            var margin = Pacer.cutoffMargin(p, cut, startSec, a);
-            row.add(head, false, fg).add(Fmt.margin(margin), false, marginColor(margin, good, bad));
+            row.add(head, false, fg).add(Fmt.margin(_cutMargin), false, marginColor(_cutMargin, good, bad));
         }
         return row.asPlain();
     }
@@ -564,7 +615,7 @@ class RandoPacerView extends WatchUi.DataField {
     // "18.2 / 17.6 km/h": the live speed is green above the target, red below,
     // and stays in the normal colour within 2 % of it so that it does not flicker.
     private function speedRow(p as Plan, fg as Number, good as Number, bad as Number) as Row {
-        var target = Pacer.targetSpeed(p, _pos);
+        var target = _targetSpeed;
         var live = "--";
         var color = fg;
         var sp = _speed;
@@ -586,7 +637,7 @@ class RandoPacerView extends WatchUi.DataField {
     // "Effort cible Z2 / actuel" above "121-141 / 135 bpm" (heart rate) or "150 / 142 W" (power, 3 s average).
     // The live value is green in the target zone or below it, red above it.
     private function effortRow(p as Plan, fg as Number, good as Number, bad as Number) as Row {
-        var watts = Pacer.targetPower(p, _pos);
+        var watts = _targetPower;
         var hasFtp = _ftp > 0;
         var pct = hasFtp ? watts / _ftp : 0.0;
         if (_guidance == 1) {

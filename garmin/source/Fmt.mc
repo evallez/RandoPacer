@@ -6,6 +6,8 @@ import Toybox.Time.Gregorian;
 // Text formatting, following the device's unit and clock settings.
 module Fmt {
 
+    // The device's distance unit. The functions below ask the system directly rather than through this one:
+    // they run while the screen is drawn, where every call level counts (the data field's stack is small).
     function statute() as Boolean {
         return System.getDeviceSettings().distanceUnits == System.UNIT_STATUTE;
     }
@@ -17,7 +19,7 @@ module Fmt {
 
     // 38200 m → "38" ; 4300 m → "4.3", in the device's unit
     function distNum(m as Float) as String {
-        var v = statute() ? m / 1609.344 : m / 1000.0;
+        var v = System.getDeviceSettings().distanceUnits == System.UNIT_STATUTE ? m / 1609.344 : m / 1000.0;
         if (v < 0) {
             v = 0.0;
         }
@@ -25,7 +27,7 @@ module Fmt {
     }
 
     function distUnit() as String {
-        return statute() ? " mi" : " km";
+        return System.getDeviceSettings().distanceUnits == System.UNIT_STATUTE ? " mi" : " km";
     }
 
     // m/s → "27.4 km/h" (or mph)
@@ -44,11 +46,11 @@ module Fmt {
 
     // m/s → "27.4" in the device's unit
     function speedNum(ms as Float) as String {
-        return (statute() ? ms * 2.236936 : ms * 3.6).format("%.1f");
+        return (System.getDeviceSettings().distanceUnits == System.UNIT_STATUTE ? ms * 2.236936 : ms * 3.6).format("%.1f");
     }
 
     function speedUnit() as String {
-        return statute() ? " mph" : " km/h";
+        return System.getDeviceSettings().distanceUnits == System.UNIT_STATUTE ? " mph" : " km/h";
     }
 
     // metres → "6200 m" (or feet)
@@ -62,7 +64,7 @@ module Fmt {
 
     // metres → "6200", in the device's unit
     function elevNum(m as Float) as String {
-        var v = elevStatute() ? m * 3.28084 : m;
+        var v = System.getDeviceSettings().elevationUnits == System.UNIT_STATUTE ? m * 3.28084 : m;
         if (v < 0) {
             v = 0.0;
         }
@@ -70,7 +72,7 @@ module Fmt {
     }
 
     function elevUnit() as String {
-        return elevStatute() ? " ft" : " m";
+        return System.getDeviceSettings().elevationUnits == System.UNIT_STATUTE ? " ft" : " m";
     }
 
     // Seconds ahead/behind → "+12 min", "-1 h 05"
