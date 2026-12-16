@@ -27,3 +27,7 @@ cd docs && python3 -m http.server 8000
 ```bash
 npm test   # Node 18+
 ```
+
+Après toute modification de `docs/style.css` ou `docs/js/`, lancer `npm run stamp` : la page
+référence alors ses fichiers avec un tampon (`?v=…`), et un navigateur ne mélange plus une page
+neuve avec d'anciens fichiers gardés en cache. Un test échoue tant que le tampon n'est pas à jour.

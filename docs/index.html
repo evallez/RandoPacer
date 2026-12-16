@@ -8,7 +8,7 @@
   <link rel="icon" href="logo.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <meta name="theme-color" content="#257de0">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=3cb3eac2a5">
 </head>
 <body>
   <header class="top">
@@ -59,10 +59,9 @@
   <main id="layout" class="layout">
     <form id="settings" class="panel" onsubmit="return false">
       <div class="panel-head">
-        <button type="button" id="panelToggle" class="panel-toggle" aria-expanded="true">
-          <span class="panel-toggle-icon" aria-hidden="true"></span>
-          <span class="t-hide" data-i18n="hideSettings"></span>
-          <span class="t-show" data-i18n="showSettings"></span>
+        <button type="button" id="panelToggle" class="panel-toggle" aria-expanded="true" aria-label="Masquer les réglages" title="Masquer les réglages">
+          <svg class="panel-toggle-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg>
+          <span class="panel-rail-label" data-i18n="settingsRail">Réglages</span>
         </button>
       </div>
       <fieldset class="s-course">
@@ -279,6 +278,27 @@
   </dialog>
 
   <div id="toast" class="toast" role="status" hidden></div>
-  <script type="module" src="js/app.js"></script>
+  <script type="importmap">
+  {
+    "imports": {
+      "./js/acp.js": "./js/acp.js?v=3cb3eac2a5",
+      "./js/app.js": "./js/app.js?v=3cb3eac2a5",
+      "./js/chart.js": "./js/chart.js?v=3cb3eac2a5",
+      "./js/encode.js": "./js/encode.js?v=3cb3eac2a5",
+      "./js/format.js": "./js/format.js?v=3cb3eac2a5",
+      "./js/gpx.js": "./js/gpx.js?v=3cb3eac2a5",
+      "./js/i18n.js": "./js/i18n.js?v=3cb3eac2a5",
+      "./js/library.js": "./js/library.js?v=3cb3eac2a5",
+      "./js/physics.js": "./js/physics.js?v=3cb3eac2a5",
+      "./js/plan.js": "./js/plan.js?v=3cb3eac2a5",
+      "./js/profile.js": "./js/profile.js?v=3cb3eac2a5",
+      "./js/segment.js": "./js/segment.js?v=3cb3eac2a5",
+      "./js/solver.js": "./js/solver.js?v=3cb3eac2a5",
+      "./js/store.js": "./js/store.js?v=3cb3eac2a5",
+      "./js/sun.js": "./js/sun.js?v=3cb3eac2a5"
+    }
+  }
+  </script>
+  <script type="module" src="js/app.js?v=3cb3eac2a5"></script>
 </body>
 </html>
