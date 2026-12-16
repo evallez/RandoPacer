@@ -56,8 +56,15 @@
     </div>
   </div>
 
-  <main class="layout">
+  <main id="layout" class="layout">
     <form id="settings" class="panel" onsubmit="return false">
+      <div class="panel-head">
+        <button type="button" id="panelToggle" class="panel-toggle" aria-expanded="true">
+          <span class="panel-toggle-icon" aria-hidden="true"></span>
+          <span class="t-hide" data-i18n="hideSettings"></span>
+          <span class="t-show" data-i18n="showSettings"></span>
+        </button>
+      </div>
       <fieldset class="s-course">
         <legend data-i18n="sCourse"></legend>
         <label class="file-pick">
